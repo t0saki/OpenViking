@@ -820,23 +820,52 @@ for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
   });
 }
 
+/**
+ * A node.exe in `dir` that answers every call with v18.20.0. POSIX: a shell
+ * script. Windows: a real console program, built by Windows PowerShell 5.1's
+ * Add-Type as the workflow builds its bash.exe tripwire (pwsh 7 cannot build
+ * an exe), so PowerShell's Get-Command and its native call treat it as they
+ * treat a real old Node.
+ */
+async function oldNodeExe(dir) {
+  const file = path.join(dir, "node.exe");
+  if (!IS_WINDOWS) {
+    writeFileSync(file, "#!/bin/sh\necho v18.20.0\n", { mode: 0o755 });
+    return;
+  }
+  const winps = SHELLS.find((s) => s.name === "powershell-5.1");
+  assert.ok(winps, "Windows PowerShell 5.1 builds the stand-in node.exe");
+  const source = "public static class OldNode { public static int Main(string[] args) { System.Console.WriteLine(\"v18.20.0\"); return 0; } }";
+  // 5.1 with the module path it computes itself, not pwsh 7's.
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== "psmodulepath"));
+  const built = await run(winps.file, commandArgs("$ErrorActionPreference = 'Stop'; Add-Type -TypeDefinition $env:OV_SOURCE -OutputAssembly $env:OV_OUT -OutputType ConsoleApplication"),
+    { env: { ...env, OV_SOURCE: source, OV_OUT: file } });
+  assert.equal(built.code, 0, built.stdout + built.stderr);
+  const answer = await run(file, ["--version"]);
+  assert.equal(answer.stdout.trim(), "v18.20.0", answer.stdout + answer.stderr);
+}
+
 for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
   // A node.exe that says v18 comes first on PATH: the engine must still see the
   // one the launcher chose first, since it writes hook commands for PATH's node.
-  test(`${shell.name}: the engine runs with the chosen Node.js first on PATH`, { skip: IS_WINDOWS ? "a stand-in old node.exe is a shell script" : NO_SHELL }, async () => {
+  test(`${shell.name}: the engine runs with the chosen Node.js first on PATH`, { skip: NO_SHELL }, async () => {
     const box = sandbox();
     const old = path.join(box.root, "old-node");
     try {
       mkdirSync(old);
-      writeFileSync(path.join(old, "node.exe"), "#!/bin/sh\necho v18.20.0\n", { mode: 0o755 });
+      await oldNodeExe(old);
+      // POSIX: the sandbox links this node as bin/node.exe; Windows: its own directory is on PATH.
+      const chosen = IS_WINDOWS ? path.dirname(process.execPath) : box.bin;
       await withServer({ "/dl/memory-plugin-shared/installer.zip": stubZip() }, async (site) => {
-        const env = envWith(box.env, { OPENVIKING_DOWNLOAD_BASE: `${site}/dl`, STUB_EXIT: "0", PATH: `${old}:${box.env.PATH}` });
+        const env = envWith(box.env, { OPENVIKING_DOWNLOAD_BASE: `${site}/dl`, STUB_EXIT: "0", PATH: `${old}${path.delimiter}${box.env.PATH}` });
         const result = await run(shell.file, fileArgs(shell, ["--yes"]), { env });
         assert.equal(result.code, 0, result.stdout + result.stderr);
-        const entries = readStub(box).env.PATH.split(path.delimiter);
-        assert.equal(entries[0], box.bin);
+        // Windows compares PATH entries without case.
+        const fold = (p) => (IS_WINDOWS ? p.replace(/[\\/]+$/u, "").toLowerCase() : p);
+        const entries = readStub(box).env.PATH.split(path.delimiter).map(fold);
+        assert.equal(entries[0], fold(chosen), entries.join(path.delimiter));
         // The rest is the PATH as it was (pwsh puts its own directory first), old node and all.
-        assert.ok(entries.indexOf(old) > 0 && entries.indexOf(old) < entries.lastIndexOf(box.bin), entries.join(path.delimiter));
+        assert.ok(entries.indexOf(fold(old)) > 0 && entries.indexOf(fold(old)) < entries.lastIndexOf(fold(chosen)), entries.join(path.delimiter));
       });
     } finally {
       box.cleanup();

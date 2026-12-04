@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
+
+import { writeZip } from "../testing/zip.mjs";
 
 import {
   createBundle, downloadBases, fetchArchive, parseResolverAnswers, resolveRelease, resolveSourceMode, resolverNames,
@@ -129,12 +130,15 @@ function zipTree(t, files) {
     writeFileSync(join(dir, "src", rel), text);
   }
   const zip = join(dir, "bundle.zip");
-  execFileSync("zip", ["-qr", zip, "."], { cwd: join(dir, "src") });
+  writeZip(zip, join(dir, "src"));
   return { zip, sha: createHash("sha256").update(readFileSync(zip)).digest("hex") };
 }
 
+// The win32 extraction runs tar.exe inside the destination because tar.exe
+// reads its arguments in the ANSI code page, so the home carries the profile
+// name that broke it.
 function context(t) {
-  const home = mkdtempSync(join(tmpdir(), "ov-bundle-home-"));
+  const home = mkdtempSync(join(tmpdir(), "ov-bundle-Jane O'Doe 张三-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const out = [];
   const io = { stdout: { write: (s) => out.push(s) }, stderr: { write: (s) => out.push(s) }, color: false };
@@ -142,9 +146,7 @@ function context(t) {
   return { home, out, ctx: createContext({ platform, io }) };
 }
 
-const hasZip = (() => { try { execFileSync("zip", ["-v"], { stdio: "ignore" }); return true; } catch { return false; } })();
-
-test("bundle: download from a file URL, checksum, single top directory, marker; then refuses a foreign dir", { skip: !hasZip || process.platform === "win32" }, async (t) => {
+test("bundle: download from a file URL, checksum, single top directory, marker; then refuses a foreign dir", async (t) => {
   const { zip, sha } = zipTree(t, { "top/.claude-plugin/marketplace.json": "{}", "top/agent-hook-plugin/a.txt": "x" });
   const { home, ctx, out } = context(t);
   const dest = join(home, ".openviking", "memory-plugin-marketplace");
@@ -165,7 +167,7 @@ test("bundle: download from a file URL, checksum, single top directory, marker; 
   assert.equal(await fetchArchive(ctx, pathToFileURL(join(home, "missing.zip")).href, join(home, "other"), "x"), false);
 });
 
-test("bundle: a zip without the required file is refused; a root-level layout is accepted", { skip: !hasZip || process.platform === "win32" }, async (t) => {
+test("bundle: a zip without the required file is refused; a root-level layout is accepted", async (t) => {
   const { ctx, home } = context(t);
   ctx.confirm();
   const bad = zipTree(t, { "top/readme.txt": "x" });

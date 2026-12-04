@@ -7,9 +7,19 @@ import test from "node:test";
 
 import { HARNESSES } from "./catalog.mjs";
 import { checkPathNode, countSteps, main, stepTitle } from "./install.mjs";
+import { engineRoot } from "./layout.mjs";
 import { createPlatform, memoryProbe } from "./platform.mjs";
 
-const ENGINE = { root: "/nowhere", kind: "zip", checkoutDir: null };
+const WIN = process.platform === "win32";
+// A win32 install copies the running engine under the OpenViking home.
+const ENGINE = { root: WIN ? engineRoot() : "/nowhere", kind: "zip", checkoutDir: null };
+/** A `~/...` path as the plan shows it on this OS. */
+const shown = (text) => (WIN ? text.replaceAll("/", "\\") : text);
+/** install.sh's re-run command, or the Windows launcher's. */
+const RERUN = WIN
+  ? "& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1)))"
+  : "curl -fsSL https://openviking.ai/install | bash -s --";
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
 
 /** Host modules that record what the engine asks of them. */
 function fakeHosts({ install = {}, uninstall = {}, validate = {}, planned = true } = {}) {
@@ -43,19 +53,39 @@ function fakeHosts({ install = {}, uninstall = {}, validate = {}, planned = true
   return { hosts, calls };
 }
 
+/**
+ * A home for the running OS: on win32 the profile is USERPROFILE, PATH is
+ * ';'-separated and a CLI is a .cmd; the profile name has a space, an
+ * apostrophe and CJK, as a Windows user name can.
+ */
 function setup(t, { env = {}, bins = [] } = {}) {
-  const home = mkdtempSync(join(tmpdir(), "ov-engine-"));
+  const home = mkdtempSync(join(tmpdir(), "ov-engine-Jane O'Doe 张三-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const bin = join(home, "bin");
   mkdirSync(bin);
   for (const name of bins) {
-    writeFileSync(join(bin, name), "#!/bin/sh\nexit 0\n");
-    chmodSync(join(bin, name), 0o755);
+    if (WIN) {
+      writeFileSync(join(bin, `${name}.cmd`), "@exit /b 0\r\n");
+    } else {
+      writeFileSync(join(bin, name), "#!/bin/sh\nexit 0\n");
+      chmodSync(join(bin, name), 0o755);
+    }
   }
+  const osEnv = WIN
+    ? {
+      USERPROFILE: home,
+      LOCALAPPDATA: join(home, "AppData", "Local"),
+      APPDATA: join(home, "AppData", "Roaming"),
+      SystemRoot: process.env.SystemRoot,
+      ComSpec: process.env.ComSpec,
+      PATHEXT: process.env.PATHEXT,
+      PATH: `${bin};${process.env.SystemRoot}\\System32`,
+    }
+    : { HOME: home, PATH: `${bin}:/bin:/usr/bin` };
   const platform = createPlatform({
-    os: "linux",
+    os: WIN ? "win32" : "linux",
     // One download base: no race, no network.
-    env: { HOME: home, PATH: `${bin}:/bin:/usr/bin`, OPENVIKING_SKIP_VERSION_CHECK: "1", OPENVIKING_INSTALLER_REEXEC: "0", OPENVIKING_DOWNLOAD_BASE: "https://dl.invalid/dl", ...env },
+    env: { ...osEnv, OPENVIKING_SKIP_VERSION_CHECK: "1", OPENVIKING_INSTALLER_REEXEC: "0", OPENVIKING_DOWNLOAD_BASE: "https://dl.invalid/dl", ...env },
   });
   let out = "";
   let err = "";
@@ -77,14 +107,15 @@ const lines = (...answers) => {
   return input;
 };
 
-test("exit codes for help, bad arguments and nothing installable", { skip: process.platform === "win32" }, async (t) => {
+test("exit codes for help, bad arguments and nothing installable", async (t) => {
   const { hosts } = fakeHosts();
   const cases = [
-    [["--help"], 0, /Usage: install\.sh/u],
+    [["--help"], 0, WIN ? /Usage: install\.ps1/u : /Usage: install\.sh/u],
     [["--bogus"], 2, /Unknown argument: --bogus/u],
     [["--yes", "--lang", "fr"], 2, /Invalid --lang: fr/u],
     [["--yes", "--harness", "claude,emacs"], 2, /Unsupported harness: emacs/u],
-    [["--yes", "--harness", "dsh-desktop"], 2, /DeepSeek Harness Desktop/u],
+    // Desktop is offered on Windows and macOS, so only Linux refuses it.
+    ...(WIN ? [] : [[["--yes", "--harness", "dsh-desktop"], 2, /DeepSeek Harness Desktop/u]]),
     [["--yes", "--harness", "claude"], 2, /No selected compatible CLI command was found in PATH/u],
     [["--yes", "--harness", "cursor", "--dist", "gitlab"], 2, /Invalid --dist: gitlab/u],
     [["--yes", "--harness", "cursor", "--source", "git"], 2, /Invalid --source: git/u],
@@ -97,7 +128,7 @@ test("exit codes for help, bad arguments and nothing installable", { skip: proce
   }
 });
 
-test("--yes install: ovcli.conf, installs in install order, validation, summary with Not done", { skip: process.platform === "win32" }, async (t) => {
+test("--yes install: ovcli.conf, installs in install order, validation, summary with Not done", async (t) => {
   const env = setup(t, { bins: ["codex", "traex"] });
   const { hosts, calls } = fakeHosts({ install: { pi: { status: "skipped" } } });
   const code = await run(env, ["--yes", "--lang", "en", "--harness", "pi,cursor,codex,cli,trae-cli", "--url", "http://127.0.0.1:9", "--api-key", ""], { hosts });
@@ -119,7 +150,7 @@ test("--yes install: ovcli.conf, installs in install order, validation, summary 
   assert.match(text, /Onboarding guide \(for your agent\): https:\/\/docs\.openviking\.ai\/agents\/en\/onboarding\.md/u);
 });
 
-test("the plan lists ovcli.conf, host entries, the bundle and the shared runtime in install.sh's order", { skip: process.platform === "win32" }, async (t) => {
+test("the plan lists ovcli.conf, host entries, the bundle and the shared runtime in install.sh's order", async (t) => {
   const env = setup(t);
   const { hosts } = fakeHosts();
   await run(env, ["--lang", "en", "--harness", "copilot,cursor,kimicode", "--url", "http://127.0.0.1:9", "--api-key", "k"], { input: lines("2"), hosts });
@@ -132,12 +163,12 @@ test("the plan lists ovcli.conf, host entries, the bundle and the shared runtime
     "      GitHub Copilot: ~/.copilot/x.json",
     "      Shared hook runtime: ~/.openviking/agent-integrations/memory-plugin-shared",
     "      Kimi Code: ~/.kimicode/x.json",
-  ]);
+  ].map(shown));
   assert.match(text, /Source: OpenViking release/u);
   assert.match(text, /API key: \*\*\*\*/u);
 });
 
-test("numbered prompts through piped stdin: language, harness, connection, then Cancel leaves the home untouched", { skip: process.platform === "win32" }, async (t) => {
+test("numbered prompts through piped stdin: language, harness, connection, then Cancel leaves the home untouched", async (t) => {
   const env = setup(t);
   const { hosts, calls } = fakeHosts();
   const input = lines(
@@ -163,7 +194,7 @@ test("numbered prompts through piped stdin: language, harness, connection, then 
   assert.ok(!calls.some(([kind]) => kind === "install"));
 });
 
-test("a missing API key at the OpenViking Service prompt cancels with exit 0", { skip: process.platform === "win32" }, async (t) => {
+test("a missing API key at the OpenViking Service prompt cancels with exit 0", async (t) => {
   const env = setup(t);
   const { hosts } = fakeHosts();
   const code = await run(env, ["--lang", "en", "--harness", "cursor"], { input: lines("2", "1"), hosts });
@@ -173,7 +204,7 @@ test("a missing API key at the OpenViking Service prompt cancels with exit 0", {
   assert.deepEqual(readdirSync(env.home), ["bin"]);
 });
 
-test("existing credentials: Keep is the default; the default-connection notice is only for silent runs", { skip: process.platform === "win32" }, async (t) => {
+test("existing credentials: Keep is the default; the default-connection notice is only for silent runs", async (t) => {
   const env = setup(t);
   mkdirSync(join(env.home, ".openviking"));
   writeFileSync(join(env.home, ".openviking", "ovcli.conf"), JSON.stringify({ url: "http://127.0.0.1:9", api_key: "storedkey123" }));
@@ -185,10 +216,10 @@ test("existing credentials: Keep is the default; the default-connection notice i
   const silent = setup(t);
   assert.equal(await run(silent, ["--yes", "--lang", "en", "--harness", "cursor,cli", "--codex-bin", "x"], { hosts }), 0);
   assert.match(silent.output(), /No server was given: the plugin is configured for http:\/\/127\.0\.0\.1:1933 without an API key\./u);
-  assert.match(silent.output(), /curl -fsSL https:\/\/openviking\.ai\/install \| bash -s -- --yes --harness cursor,cli --codex-bin x --url <server-url> --api-key <api-key>/u);
+  assert.match(silent.output(), new RegExp(escapeRegExp(`${RERUN} --yes --harness cursor,cli --codex-bin x --url <server-url> --api-key <api-key>`), "u"));
 });
 
-test("a URL change that could reuse another server's key stops with exit 1", { skip: process.platform === "win32" }, async (t) => {
+test("a URL change that could reuse another server's key stops with exit 1", async (t) => {
   const env = setup(t, { env: { OPENVIKING_API_KEY: "envkey" } });
   mkdirSync(join(env.home, ".openviking"));
   const conf = join(env.home, ".openviking", "ovcli.conf");
@@ -201,7 +232,7 @@ test("a URL change that could reuse another server's key stops with exit 1", { s
   assert.ok(!calls.some(([kind]) => kind === "install"));
 });
 
-test("a fatal step stops the run with the unexpected-failure report; failed validation exits 1", { skip: process.platform === "win32" }, async (t) => {
+test("a fatal step stops the run with the unexpected-failure report; failed validation exits 1", async (t) => {
   const base = ["--yes", "--lang", "en", "--url", "http://127.0.0.1:9", "--api-key", ""];
   const failing = setup(t);
   const fatal = fakeHosts({ install: { cursor: { status: "failed", fatal: true } } });
@@ -227,7 +258,7 @@ test("a fatal step stops the run with the unexpected-failure report; failed vali
   assert.match(crashing.errors(), /Step: TRAE integration\n {4}Error: disk full/u);
 });
 
-test("--uninstall: only the installer-removed hosts, in install.sh's order, no credentials step", { skip: process.platform === "win32" }, async (t) => {
+test("--uninstall: only the installer-removed hosts, in install.sh's order, no credentials step", async (t) => {
   const env = setup(t);
   const { hosts, calls } = fakeHosts();
   const code = await run(env, ["--yes", "--lang", "en", "--uninstall", "--harness", "copilot,claude,trae-cli,cursor,cli"], { hosts });

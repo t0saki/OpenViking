@@ -38,11 +38,12 @@ function entriesUnder(base, dir, out) {
 
 /**
  * Zip `top` (a directory inside `base`) into `outFile`, entries named
- * `top/...` the way `cd base && zip -rq out top` names them.
+ * `top/...` the way `cd base && zip -rq out top` names them. With no `top`,
+ * everything under `base` goes in at the root, as `cd base && zip -rq out .`.
  */
-export function writeZip(outFile, base, top) {
-  const entries = [{ name: `${top}/`, data: Buffer.alloc(0), mode: 0o040755 }];
-  entriesUnder(base, join(base, top), entries);
+export function writeZip(outFile, base, top = "") {
+  const entries = top ? [{ name: `${top}/`, data: Buffer.alloc(0), mode: 0o040755 }] : [];
+  entriesUnder(base, top ? join(base, top) : base, entries);
 
   const locals = [];
   const centrals = [];
