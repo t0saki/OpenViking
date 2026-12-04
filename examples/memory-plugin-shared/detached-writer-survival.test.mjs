@@ -22,6 +22,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -154,7 +155,8 @@ function runInJob({ input, env, flags, preserve }) {
 async function withWriter(t, fn) {
   const files = await writeCredentialFiles("ov-survival-", { ovcli: { url: "http://127.0.0.1:9", api_key: "k" }, ov: {} });
   // The worker may still hold its state files when the test ends.
-  t.after(() => rmSync(files.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+  // The promise form: rmSync does not retry EBUSY on the first rmdir of a directory a worker still holds.
+  t.after(() => rm(files.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const transcript = join(files.dir, "session.jsonl");
   copyFileSync(TRANSCRIPT, transcript);
   const batches = [];

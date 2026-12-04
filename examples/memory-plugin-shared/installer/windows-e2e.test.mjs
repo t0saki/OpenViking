@@ -21,9 +21,10 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { rm } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
@@ -151,7 +152,8 @@ function goldenFiles(home) {
 test("every agent: install, re-install and uninstall through the engine in a CJK profile", { skip: SKIP, timeout: 1_500_000 }, async (t) => {
   const bundle = await stagedBundle();
   const root = mkdtempSync(path.join(tmpdir(), "ov-e2e-"));
-  t.after(() => rmSync(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }));
+  // The promise form retries EBUSY on a directory a finished child still held a moment ago.
+  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   const home = path.join(root, PROFILE_NAME);
   const bin = path.join(root, "bin");
   for (const dir of [...HOST_DIRS, ...APPDATA_DIRS, path.join("AppData", "Local")]) mkdirSync(path.join(home, dir), { recursive: true });

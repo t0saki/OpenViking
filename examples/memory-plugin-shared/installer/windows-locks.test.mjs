@@ -17,9 +17,10 @@
 
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { rm } from "node:fs/promises";
 import test from "node:test";
 
 import { BusyDirectoryError, replaceDir } from "./hosts/opencode.mjs";
@@ -43,7 +44,8 @@ function powershellEnv(extra) {
 
 function profileDir(t) {
   const dir = mkdtempSync(join(tmpdir(), "ov-locks-Jane O'Doe 张三-"));
-  t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 250 }));
+  // The promise form retries EBUSY on a directory a finished child still held a moment ago.
+  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
   return dir;
 }
 

@@ -245,7 +245,8 @@ const stage = RUN ? stageHome(STAGE_ROOT) : null;
 const platform = RUN ? platformFor(stage.home) : null;
 
 test.after(() => {
-  if (STAGE_ROOT) fs.rmSync(STAGE_ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+  // The promise form retries EBUSY on a directory a hook process still held a moment ago.
+  if (STAGE_ROOT) return fs.promises.rm(STAGE_ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 });
 
 test("the replayed registrations are the win32 goldens' registrations", { skip: SKIP }, () => {
