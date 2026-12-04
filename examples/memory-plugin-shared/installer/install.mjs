@@ -157,7 +157,7 @@ async function reexecRelease(platform, run, argv, { engine }) {
     const fetched = await httpGet(platform, `${base}/memory-plugin-shared/installer.zip`, { toFile: zip, timeoutMs: 120_000 });
     if (fetched.ok) {
       const unpack = platform.extractZipCommand(zip, work);
-      const status = spawnSync(unpack.command, unpack.args, { stdio: "ignore", windowsHide: true }).status;
+      const status = spawnSync(unpack.command, unpack.args, { cwd: unpack.cwd, stdio: "ignore", windowsHide: true }).status;
       const marker = platform.path.join(work, "openviking-installer", ENGINE_MARKER);
       let name = "";
       try { name = JSON.parse(fs.readFileSync(marker, "utf8")).name; } catch {}

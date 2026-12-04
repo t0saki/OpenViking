@@ -11,6 +11,7 @@ import {
   ARCHIVE_MARKER, BUNDLE_DIR, DEFAULT_DOWNLOAD_BASES, DEFAULT_INSTALL_SITE,
 } from "./catalog.mjs";
 import { InstallerExit } from "./errors.mjs";
+import { copyTree } from "./platform.mjs";
 import { httpGet } from "./http.mjs";
 import { isTraecodeBin } from "./selection.mjs";
 import { INSTALLER_VERSION } from "./version.mjs";
@@ -173,7 +174,7 @@ function moveDir(platform, from, to) {
   } catch (error) {
     // The temp directory may sit on another volume (TMPDIR, %TEMP% on another drive).
     if (error.code !== "EXDEV" && !platform.isTransientFsError(error)) throw error;
-    fs.cpSync(from, to, { recursive: true });
+    copyTree(platform, from, to);
     fs.rmSync(from, { recursive: true, force: true });
   }
 }
@@ -217,7 +218,7 @@ export async function fetchArchive(ctx, url, dest, need, sha256 = "", { get = ht
       }
     }
     const command = platform.extractZipCommand(zip, unpacked);
-    const run = (spawnSync || platform.spawnSync)(command.command, command.args, { stdio: "ignore", windowsHide: true });
+    const run = (spawnSync || platform.spawnSync)(command.command, command.args, { cwd: command.cwd, stdio: "ignore", windowsHide: true });
     if (run.status !== 0) throw new InstallerExit(1, t("unzip failed", "解压失败"));
     const dirs = fs.readdirSync(unpacked, { withFileTypes: true }).filter((entry) => entry.isDirectory()).map((entry) => entry.name).sort();
     let top = dirs.length ? platform.path.join(unpacked, dirs[0]) : "";

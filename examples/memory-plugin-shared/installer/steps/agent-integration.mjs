@@ -13,7 +13,7 @@ import { HOST_SKILLS } from "../catalog.mjs";
 import { WriteBeforeConfirmError } from "../context.mjs";
 import { StepFailure } from "../errors.mjs";
 import { manageSkill } from "../../lib/install/owned-skill.mjs";
-import { retryTransient } from "../platform.mjs";
+import { copyTree, retryTransient } from "../platform.mjs";
 
 // Integration directories whose presence keeps the shared runtime (install.sh:3042-3051).
 export const INTEGRATION_DIRS = Object.freeze([
@@ -52,12 +52,7 @@ export function copyAgentIntegration(ctx, host, destName, dest = null, source = 
   ctx.remove(tmp);
   ctx.mkdir(platform.path.dirname(tmp));
   // Windows needs a privilege for symbolic links, so links are copied as files there.
-  fs.cpSync(source, tmp, {
-    recursive: true,
-    filter: copyFilter(platform),
-    dereference: platform.isWindows,
-    verbatimSymlinks: !platform.isWindows,
-  });
+  copyTree(platform, source, tmp, { filter: copyFilter(platform), verbatimSymlinks: true });
   // One plugin serves every host; an installation is for one client, so the
   // other hosts' directories do not travel with it, nor do the test fixtures.
   const hostsDir = platform.path.join(tmp, "hosts");
@@ -116,13 +111,18 @@ function skillRename(ctx) {
   return (from, to) => retryTransient(ctx.platform, () => fs.renameSync(from, to));
 }
 
+/** A recursive copy that works on every Node the engine supports (platform.copyTree). */
+function skillCopy(ctx) {
+  return (from, to, options) => copyTree(ctx.platform, from, to, options);
+}
+
 /** Install the five skills with ownership records (install.sh:2880-2888). */
 export function installHostSkills(ctx, client, sourceDir, skillsDir, { adopt = false } = {}) {
   requireConfirmed(ctx, skillsDir);
   ctx.mkdir(skillsDir);
   for (const skill of HOST_SKILLS) {
     manageSkill("install", ctx.platform.path.join(sourceDir, skill), ctx.platform.path.join(skillsDir, skill),
-      ownershipRecord(ctx, client, skill), adopt ? "1" : "0", { rename: skillRename(ctx) });
+      ownershipRecord(ctx, client, skill), adopt ? "1" : "0", { rename: skillRename(ctx), copy: skillCopy(ctx) });
   }
 }
 

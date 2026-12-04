@@ -152,7 +152,9 @@ test("shortPath and samePath follow the OS rules", () => {
 test("npm bin dir and zip extraction per OS", () => {
   const p = win({ SystemRoot: "C:\\Windows" });
   assert.equal(p.npmBinDir("C:\\npm"), "C:\\npm");
-  assert.deepEqual(p.extractZipCommand("a.zip", "D:\\out"), { command: "C:\\Windows\\System32\\tar.exe", args: ["-xf", "a.zip", "-C", "D:\\out"] });
+  // tar.exe gets no non-ASCII path: it runs in the directory, the zip named relative to it.
+  assert.deepEqual(p.extractZipCommand("C:\\Users\\张三\\w\\a.zip", "C:\\Users\\张三\\w\\out"),
+    { command: "C:\\Windows\\System32\\tar.exe", args: ["-xf", "..\\a.zip"], cwd: "C:\\Users\\张三\\w\\out" });
   const linux = createPlatform({ os: "linux", env: { HOME: "/h" } });
   assert.equal(linux.npmBinDir("/usr/local"), "/usr/local/bin");
   assert.deepEqual(linux.extractZipCommand("a.zip", "/o"), { command: "unzip", args: ["-q", "a.zip", "-d", "/o"] });

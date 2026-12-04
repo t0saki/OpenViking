@@ -437,11 +437,11 @@ test("doctor accepts Antigravity's own plugin hooks, which carry no installer ta
   }
 });
 
-test("pi's and OpenCode's doctors name the installer for this OS", () => {
-  for (const rel of ["../pi-coding-agent-extension/scripts/ov-memory-doctor.mjs", "../opencode-plugin/scripts/ov-memory-doctor.mjs"]) {
+test("pi's, OpenCode's and dsh's doctors name the installer for this OS", () => {
+  for (const rel of ["../pi-coding-agent-extension/scripts/ov-memory-doctor.mjs", "../opencode-plugin/scripts/ov-memory-doctor.mjs", "../dsh-memory-plugin/scripts/ov-memory-doctor.mjs"]) {
     const text = readFileSync(fileURLToPath(new URL(rel, import.meta.url)), "utf8");
     assert.doesNotMatch(text, /curl -fsSL/u, rel);
-    assert.match(text, /installHint\("(?:pi|opencode)"\)/u, rel);
+    assert.match(text, /installHint\("(?:pi|opencode|dsh)"\)/u, rel);
   }
   assert.match(installHint("pi", "win32"), /install\.ps1/u);
 });

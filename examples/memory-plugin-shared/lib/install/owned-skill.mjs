@@ -26,12 +26,18 @@ function fingerprint(root) {
   return hash.digest("hex");
 }
 
+function cpTree(from, to, options) {
+  fs.cpSync(from, to, { recursive: true, ...options });
+}
+
 /**
  * `rename` replaces fs.renameSync: the Windows installer passes one that
  * retries briefly while an editor, the agent or a virus scan holds a file in
- * the directory. The CLI (install.sh) never passes it.
+ * the directory. `copy(from, to, options)` replaces a recursive fs.cpSync:
+ * the Windows installer passes one that copes with Node 22's cpSync failing
+ * on non-ASCII paths there. The CLI (install.sh) passes neither.
  */
-export function manageSkill(action, source, destination, statePath, adoptUntracked = "0", { rename = fs.renameSync } = {}) {
+export function manageSkill(action, source, destination, statePath, adoptUntracked = "0", { rename = fs.renameSync, copy = cpTree } = {}) {
   fs.mkdirSync(dirname(statePath), { recursive: true });
   const lock = `${statePath}.lock`;
   try { fs.mkdirSync(lock); } catch (error) {
@@ -72,7 +78,7 @@ export function manageSkill(action, source, destination, statePath, adoptUntrack
     let backedUp = false;
     let published = false;
     try {
-      fs.cpSync(source, staging, { recursive: true, dereference: false });
+      copy(source, staging, { dereference: false });
       if (current) { rename(destination, backup); backedUp = true; }
       rename(staging, destination);
       published = true;
@@ -91,7 +97,7 @@ export function manageSkill(action, source, destination, statePath, adoptUntrack
     }
     if (backedUp && untracked) {
       const kept = join(dirname(statePath), "replaced", `${basename(destination)}-${Date.now()}`);
-      fs.cpSync(backup, kept, { recursive: true });
+      copy(backup, kept, {});
       console.warn(`Replaced untracked skill ${destination}; previous copy: ${kept}`);
     }
     if (backedUp) fs.rmSync(backup, { recursive: true });

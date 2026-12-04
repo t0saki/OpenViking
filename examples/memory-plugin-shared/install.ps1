@@ -213,7 +213,7 @@ $OpenVikingInstallResult = @(& {
   # the command line is quoted here rather than by PowerShell, whose 5.1
   # quoting drops empty arguments and strips embedded quotes.
   function Invoke-Native {
-    param([string]$FilePath, [string[]]$ArgumentList = @(), [switch]$Capture)
+    param([string]$FilePath, [string[]]$ArgumentList = @(), [switch]$Capture, [string]$WorkingDirectory = '')
     $savedPreference = $ErrorActionPreference
     $ErrorActionPreference = 'Continue'
     try {
@@ -223,6 +223,7 @@ $OpenVikingInstallResult = @(& {
       $psi.FileName = $FilePath
       $psi.Arguments = ($quoted.ToArray() -join ' ')
       $psi.UseShellExecute = $false
+      if ($WorkingDirectory) { $psi.WorkingDirectory = $WorkingDirectory }
       if ($Capture) {
         $psi.RedirectStandardOutput = $true
         $psi.StandardOutputEncoding = New-Object System.Text.UTF8Encoding $false
@@ -259,8 +260,17 @@ $OpenVikingInstallResult = @(& {
     [void](New-Item -ItemType Directory -Force -Path $Destination)
     $tar = Get-SystemTar
     if ($tar) {
-      $result = Invoke-Native $tar @('-xf', $Zip, '-C', $Destination)
-      return $result.Code -eq 0
+      # tar.exe reads its arguments in the ANSI code page, which turns a user
+      # name in Chinese into '??'. So it is given no path: it runs in the
+      # destination, on a copy of the zip under an ASCII name.
+      $local = [IO.Path]::Combine($Destination, '.openviking-archive.zip')
+      try {
+        Copy-Item -LiteralPath $Zip -Destination $local -Force
+        $result = Invoke-Native $tar @('-xf', '.openviking-archive.zip') -WorkingDirectory $Destination
+        return $result.Code -eq 0
+      } finally {
+        Remove-Item -LiteralPath $local -Force -ErrorAction SilentlyContinue
+      }
     }
     # Windows before 10 1803 has no tar.exe; Expand-Archive is slow but works.
     try {
@@ -378,6 +388,22 @@ $OpenVikingInstallResult = @(& {
     [Environment]::SetEnvironmentVariable($dummy, [NullString]::Value, 'User')
   }
 
+  # SHA-256 through .NET: Get-FileHash lives in a module that Windows
+  # PowerShell started from PowerShell 7 can fail to load (PSModulePath then
+  # names 7's modules first).
+  function Get-Sha256Hex {
+    param([string]$Path)
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [IO.File]::OpenRead($Path)
+    try {
+      $bytes = $sha.ComputeHash($stream)
+    } finally {
+      $stream.Dispose()
+      $sha.Dispose()
+    }
+    return ([BitConverter]::ToString($bytes) -replace '-', '').ToLowerInvariant()
+  }
+
   # The version of the newest LTS release in <dist>/index.json that has a zip
   # for this arch, or $null. 5.1's ConvertFrom-Json emits a top-level array as
   # one object, so the call is parenthesised for @() to enumerate it.
@@ -420,7 +446,7 @@ $OpenVikingInstallResult = @(& {
     foreach ($line in (Get-Content -LiteralPath $sums)) {
       if ($line -match '^([0-9a-fA-F]{64})\s+(\S+)$' -and $Matches[2] -eq "$name.zip") { $expected = $Matches[1].ToLowerInvariant() }
     }
-    $actual = (Get-FileHash -LiteralPath $zip -Algorithm SHA256).Hash.ToLowerInvariant()
+    $actual = Get-Sha256Hex $zip
     if ($expected -ne $actual) {
       throw (T 'The Node.js download does not match its published SHA-256 checksum, so it was not installed.' '\u4e0b\u8f7d\u7684 Node.js \u4e0e\u5b98\u65b9\u516c\u5e03\u7684 SHA-256 \u6821\u9a8c\u503c\u4e0d\u4e00\u81f4\uff0c\u6ca1\u6709\u5b89\u88c5\u3002')
     }

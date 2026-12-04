@@ -19,7 +19,7 @@ import fs from "node:fs";
 import { launchArgv, resolveCliLaunch } from "../../agent-hook-plugin/lib/cli-launch.mjs";
 import { readJson as readJsonStrict } from "../lib/install/host-json-config.mjs";
 import { stripJsonc } from "../lib/install/jsonc-edit.mjs";
-import { retryTransient, writeFileAtomic } from "./platform.mjs";
+import { copyTree, retryTransient, writeFileAtomic } from "./platform.mjs";
 
 /** The UI a context gets when none is given: nobody is asked, defaults win. */
 function nonInteractiveUi(t) {
@@ -274,7 +274,7 @@ export function createContext({
     /** Copy a tree; `filter(src)` false skips an entry (node_modules, .git, ...). */
     copyDir(src, dest, { filter } = {}) {
       guard("copy into", dest);
-      fsImpl.cpSync(src, dest, { recursive: true, force: true, filter: filter || (() => true) });
+      copyTree(platform, src, dest, { force: true, filter: filter || (() => true) });
     },
     /** Replace `dest` with the staged directory `staged` (both on one volume). */
     swapDir(staged, dest) {

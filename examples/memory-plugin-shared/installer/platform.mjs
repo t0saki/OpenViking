@@ -343,11 +343,14 @@ export function createPlatform({
   /**
    * The command that unpacks a zip into an existing directory.
    * win32: the tar.exe that ships with Windows 10+, by full path so a Git
-   * Bash or MSYS tar earlier on PATH is never picked.
+   * Bash or MSYS tar earlier on PATH is never picked. It reads its arguments
+   * in the ANSI code page, where a user name in Chinese becomes "??", so it
+   * runs in `destDir` (`cwd`) and is given the zip relative to it: callers
+   * keep the zip and the directory side by side under ASCII names.
    */
   function extractZipCommand(zipFile, destDir) {
     if (isWindows) {
-      return { command: flavour.join(system32(), "tar.exe"), args: ["-xf", zipFile, "-C", destDir] };
+      return { command: flavour.join(system32(), "tar.exe"), args: ["-xf", flavour.relative(destDir, zipFile)], cwd: destDir };
     }
     return { command: "unzip", args: ["-q", zipFile, "-d", destDir] };
   }
@@ -493,6 +496,32 @@ export function writeFileAtomic(platform, file, data, { mode, fsImpl = fs } = {}
   retryTransient(platform, () => fsImpl.renameSync(tmp, target), () => {
     try { fsImpl.rmSync(tmp, { force: true }); } catch {}
   });
+}
+
+/**
+ * fs.cpSync(src, dest, {recursive: true, ...options}) on POSIX. On Windows a
+ * walk of our own: Node 22's native cpSync fails with ENOENT on a path with
+ * non-ASCII characters there (a profile folder named in Chinese), which
+ * Node 24 does not. Links are copied as what they point at on Windows, where
+ * making one needs a privilege. `filter(src)` false skips an entry.
+ */
+export function copyTree(platform, src, dest, { filter = () => true, ...options } = {}) {
+  if (!platform.isWindows) {
+    fs.cpSync(src, dest, { recursive: true, ...options, filter });
+    return;
+  }
+  const visit = (from, to) => {
+    if (!filter(from)) return;
+    const stat = fs.statSync(from);
+    if (stat.isDirectory()) {
+      fs.mkdirSync(to, { recursive: true });
+      for (const name of fs.readdirSync(from)) visit(path.win32.join(from, name), path.win32.join(to, name));
+    } else {
+      fs.mkdirSync(path.win32.dirname(to), { recursive: true });
+      fs.copyFileSync(from, to);
+    }
+  };
+  visit(src, dest);
 }
 
 /**
