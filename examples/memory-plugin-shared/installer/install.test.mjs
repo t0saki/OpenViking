@@ -220,7 +220,11 @@ test("existing credentials: Keep is the default; the default-connection notice i
 });
 
 test("a URL change that could reuse another server's key stops with exit 1", async (t) => {
-  const env = setup(t, { env: { OPENVIKING_API_KEY: "envkey" } });
+  // A key the agents read from the environment. On Windows OPENVIKING_API_KEY
+  // is the --api-key flag of a plain `irm | iex` run instead (below), so the
+  // agents' other name for it carries the case there.
+  const agentKey = WIN ? "OPENVIKING_BEARER_TOKEN" : "OPENVIKING_API_KEY";
+  const env = setup(t, { env: { [agentKey]: "envkey" } });
   mkdirSync(join(env.home, ".openviking"));
   const conf = join(env.home, ".openviking", "ovcli.conf");
   writeFileSync(conf, JSON.stringify({ url: "http://127.0.0.1:8" }));
@@ -230,6 +234,15 @@ test("a URL change that could reuse another server's key stops with exit 1", asy
   assert.match(env.errors(), /could reuse a key from another server/u);
   assert.deepEqual(JSON.parse(readFileSync(conf, "utf8")), { url: "http://127.0.0.1:8" });
   assert.ok(!calls.some(([kind]) => kind === "install"));
+
+  if (!WIN) return;
+  // Windows: OPENVIKING_API_KEY gives the new connection its own key, as --api-key does.
+  const flagged = setup(t, { env: { OPENVIKING_API_KEY: "newkey" } });
+  mkdirSync(join(flagged.home, ".openviking"));
+  const flaggedConf = join(flagged.home, ".openviking", "ovcli.conf");
+  writeFileSync(flaggedConf, JSON.stringify({ url: "http://127.0.0.1:8" }));
+  assert.equal(await run(flagged, ["--yes", "--lang", "en", "--harness", "cursor", "--url", "http://127.0.0.1:9"], { hosts: fakeHosts().hosts }), 0, flagged.errors());
+  assert.deepEqual(JSON.parse(readFileSync(flaggedConf, "utf8")), { url: "http://127.0.0.1:9", api_key: "newkey" });
 });
 
 test("a fatal step stops the run with the unexpected-failure report; failed validation exits 1", async (t) => {

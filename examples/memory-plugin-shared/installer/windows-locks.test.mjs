@@ -8,8 +8,9 @@
  *   one of the codes it retries;
  * - a directory some process has as its working directory refuses
  *   replaceDir, which reports BusyDirectoryError and leaves the old tree;
- * - restrictToUser leaves exactly the current user's SID with FullControl and
- *   no inherited entry.
+ * - restrictToUser leaves the current user's SID with FullControl, no
+ *   inherited entry and no other user (Windows' root, SYSTEM and
+ *   Administrators, may keep an explicit entry, as chmod 600 leaves root).
  *
  * win32 only: the locks and the ACLs are Windows behaviour.
  */
@@ -143,27 +144,53 @@ test("replaceDir on a directory a running process has as its cwd is a BusyDirect
   assert.ok(!existsSync(join(dest, "lib")));
 });
 
-test("restrictToUser leaves only the current user's SID with FullControl, nothing inherited", { skip: SKIP }, (t) => {
+// SYSTEM and BUILTIN\Administrators: Windows' root. On the runner a new file in
+// the temp directory gets them (and its owner) as explicit entries from the
+// creating token's default DACL, which /inheritance:r leaves, as chmod 600
+// leaves root; a file under a profile inherits them and loses them too.
+const ROOT_SIDS = new Set(["S-1-5-18", "S-1-5-32-544"]);
+
+test("restrictToUser leaves the current user's SID with FullControl, no inherited entry and no other user", { skip: SKIP }, (t) => {
   const dir = profileDir(t);
+  // A directory every local user may read, as a shared drive root grants: the file inherits that.
+  const users = spawnSync(join(process.env.SystemRoot || "C:\\Windows", "System32", "icacls.exe"),
+    [dir, "/grant", "*S-1-5-32-545:(OI)(CI)R", "*S-1-1-0:(OI)(CI)R"], { encoding: "utf8", windowsHide: true });
+  assert.equal(users.status, 0, `${users.stdout}${users.stderr}`);
   const file = join(dir, "ovcli.conf");
   writeFileSync(file, "{\"api_key\":\"k\"}\n");
   const platform = createPlatform();
-  assert.equal(platform.restrictToUser(file), true);
 
   const script = "$acl = [IO.File]::GetAccessControl($env:OV_ACL_TARGET); "
     + "'ME|' + [Security.Principal.WindowsIdentity]::GetCurrent().User.Value; "
     + "'PROTECTED|' + $acl.AreAccessRulesProtected; "
     + "foreach ($r in $acl.GetAccessRules($true, $true, [Security.Principal.SecurityIdentifier])) { "
     + "'RULE|' + $r.IdentityReference.Value + '|' + $r.FileSystemRights + '|' + $r.IsInherited + '|' + $r.AccessControlType }";
-  const result = spawnSync(powershellPath(), ["-NoProfile", "-NonInteractive", "-Command", script], {
-    encoding: "utf8", windowsHide: true, env: powershellEnv({ OV_ACL_TARGET: file }),
-  });
-  const lines = result.stdout.split(/\r?\n/u).filter(Boolean);
-  const detail = `status=${result.status}\nstdout=${result.stdout}\nstderr=${result.stderr}`;
-  const me = lines.find((line) => line.startsWith("ME|"))?.slice(3);
-  assert.match(me || "", /^S-1-5-/u, detail);
-  assert.ok(lines.includes("PROTECTED|True"), `inheritance is still on\n${detail}`);
-  assert.deepEqual(lines.filter((line) => line.startsWith("RULE|")), [`RULE|${me}|FullControl|False|Allow`], detail);
+  const acl = () => {
+    const result = spawnSync(powershellPath(), ["-NoProfile", "-NonInteractive", "-Command", script], {
+      encoding: "utf8", windowsHide: true, env: powershellEnv({ OV_ACL_TARGET: file }),
+    });
+    const lines = result.stdout.split(/\r?\n/u).filter(Boolean);
+    return {
+      me: lines.find((line) => line.startsWith("ME|"))?.slice(3) || "",
+      lines,
+      rules: lines.filter((line) => line.startsWith("RULE|")).map((line) => line.split("|")),
+      detail: `status=${result.status}\nstdout=${result.stdout}\nstderr=${result.stderr}`,
+    };
+  };
+  const before = acl();
+  assert.ok(before.rules.some(([, sid, , inherited]) => sid === "S-1-5-32-545" && inherited === "True"),
+    `the file does not inherit the Users entry it should lose\n${before.detail}`);
+
+  assert.equal(platform.restrictToUser(file), true);
+  const after = acl();
+  assert.match(after.me, /^S-1-5-/u, after.detail);
+  assert.ok(after.lines.includes("PROTECTED|True"), `inheritance is still on\n${after.detail}`);
+  assert.ok(after.rules.some(([, sid, rights, , type]) => sid === after.me && rights === "FullControl" && type === "Allow"),
+    `the user has no FullControl entry\n${after.detail}`);
+  for (const [, sid, , inherited, type] of after.rules) {
+    assert.equal(inherited, "False", `an inherited entry is left\n${after.detail}`);
+    assert.ok(type === "Allow" && (sid === after.me || ROOT_SIDS.has(sid)), `${sid} can still open the file\n${after.detail}`);
+  }
 
   // The user can still read it and replace it.
   writeFileAtomic(platform, file, "{\"api_key\":\"k2\"}\n");
