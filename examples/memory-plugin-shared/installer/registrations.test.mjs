@@ -314,8 +314,11 @@ test("hostInvocation builds each host's process", () => {
   assert.deepEqual([exec.file, exec.args, exec.options.cwd], ["node", ["C:\\q/a.mjs", "stop"], "C:\\q"]);
   const cursor = hostInvocation({ host: "cursor", form: "powershell", command: "& node 'x.mjs' stop cursor" },
     { platform, payloadFile: "C:\\T\\p'1.json" });
-  assert.equal(cursor.args.at(-1),
-    "$OutputEncoding = [System.Text.Encoding]::UTF8; Get-Content -LiteralPath 'C:\\T\\p''1.json' -Raw | & { $input | & node 'x.mjs' stop cursor }");
+  // Cursor 3.32.25's wrapper: UTF-8 both ways, then its exit-code suffix.
+  assert.deepEqual(cursor.args.slice(0, -1), ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command"]);
+  assert.match(cursor.args.at(-1), /^\$OutputEncoding = \[System\.Text\.UTF8Encoding\]::new\(\$false\); try \{ .*\[Console\]::InputEncoding = \$OutputEncoding \} catch \{ \}; /u);
+  assert.ok(cursor.args.at(-1).includes("; Get-Content -LiteralPath 'C:\\T\\p''1.json' -Raw -Encoding UTF8 | & { $input | & node 'x.mjs' stop cursor }; if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE } elseif "),
+    cursor.args.at(-1));
   const posix = hostInvocation({ form: "claude-shell", command: "echo hi" }, { platform: { isWindows: false, env: {} } });
   assert.deepEqual([posix.file, posix.args], ["/bin/sh", ["-c", "echo hi"]]);
   // CodeBuddy with Git Bash runs the same command through bash.exe -c; other hosts keep PowerShell.
@@ -325,6 +328,10 @@ test("hostInvocation builds each host's process", () => {
   const qoder = hostInvocation({ host: "qoder", form: "powershell", command: "x" }, { platform, gitBash: bash });
   assert.equal(qoder.file, "powershell.exe");
   assert.equal(hostInvocation({ host: "codebuddy", form: "powershell", command: "x" }, { platform }).file, "powershell.exe");
+  // Claude Code with Git Bash runs its shell form (hooks, status line) there too.
+  const statusline = 'node "C:/Users/张三/.openviking/agent-integrations/claude-code/statusline-launch.mjs"';
+  const claudeBash = hostInvocation({ host: "claude", form: "claude-shell", command: statusline }, { platform, gitBash: bash });
+  assert.deepEqual([claudeBash.file, claudeBash.args], [bash, ["-c", statusline]]);
 });
 
 // ---------------------------------------------------------------------------

@@ -37,8 +37,9 @@ const TARGET = IS_WINDOWS ? "win32" : process.platform === "darwin" ? "darwin" :
 // Both PowerShells on Windows; elsewhere the shell choice does not apply.
 const SHELLS = IS_WINDOWS ? ["powershell", "pwsh"] : ["powershell"];
 const HOOK_TIMEOUT_MS = 60_000;
-// Set by the CI job that keeps Git for Windows: CodeBuddy then runs its hooks
-// through Git Bash (`bash.exe -c`) rather than PowerShell, and so must the replay.
+// Set by the CI job that keeps Git for Windows: CodeBuddy and Claude Code then
+// run their hooks (and Claude its status line) through Git Bash (`bash.exe -c`)
+// rather than PowerShell, and so must the replay.
 const GIT_BASH = process.env.OPENVIKING_TEST_GIT_BASH || "";
 
 const PROMPT = "上周我们决定把缓存放在哪里？";
@@ -268,6 +269,20 @@ test("CodeBuddy's hooks replay through Git Bash when it is there", {
   }
 });
 
+// The same for Claude Code, whose users often have Git for Windows: its hooks
+// and the win32 status line must be replayed through bash.exe there.
+test("Claude Code's hooks and status line replay through Git Bash when it is there", {
+  skip: !IS_WINDOWS ? "win32 only: Claude Code picks Git Bash only on Windows" : !GIT_BASH && "OPENVIKING_TEST_GIT_BASH is not set",
+}, () => {
+  const regs = stage.rendered.claude.registrations.filter((reg) => reg.role === "hook" || reg.role === "statusline");
+  assert.ok(regs.some((reg) => reg.role === "statusline"), "no Claude Code status line registration");
+  for (const reg of regs) {
+    assert.equal(reg.form, "claude-shell", `${reg.role} ${reg.event}`);
+    const invocation = hostInvocation(reg, { platform, vars: stage.vars.claude || {}, gitBash: GIT_BASH });
+    assert.equal(invocation.file, GIT_BASH, `${reg.role} ${reg.event}: ${JSON.stringify([invocation.file, ...invocation.args])}`);
+  }
+});
+
 async function withServer(fn) {
   const seen = [];
   fs.writeFileSync(path.join(stage.ovHome, "ov.conf"), "{}\n");
@@ -317,12 +332,9 @@ for (const shell of SHELLS) {
         const payload = key ? { ...fixture.read.payload, [key]: PROMPT } : fixture.read.payload;
         // A first prompt in a fresh state dir: no transcript to read.
         const cleaned = replaceString(payload, fixture.read.payload.transcript_path, "");
-        // Cursor's wrapper reads its payload file with Get-Content -Raw and no -Encoding: Windows
-        // PowerShell 5.1 then reads BOM-less UTF-8 as ANSI. That is Cursor's wrapper, not our
-        // command, so on 5.1 the Cursor case reports instead of failing.
-        const todo = IS_WINDOWS && host === "cursor" && shell === "powershell" ? "Cursor wrapper on PowerShell 5.1"
-          : knownPosixGap(host);
-        await t.test(`${host} ${reg.event}`, { todo }, async () => {
+        // Cursor runs its wrapper (host-shell.mjs) under pwsh when it is on PATH and under
+        // Windows PowerShell 5.1 otherwise; both must carry the prompt intact.
+        await t.test(`${host} ${reg.event}`, { todo: knownPosixGap(host) }, async () => {
           const before = seen.length;
           const result = await runRegistration(reg, { platform, shell, gitBash: GIT_BASH, vars: stage.vars[host] || {},
             stdin: JSON.stringify(cleaned), env: runEnv(stage, url, { OPENVIKING_MEMORY_ENABLED: "1" }), timeoutMs: HOOK_TIMEOUT_MS });

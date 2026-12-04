@@ -66,7 +66,10 @@ test("the doctor skill names the doctor entry, which hands over to Claude Code's
 });
 
 test("hook commands run from plugin roots containing spaces", {
-  skip: process.platform === "win32",
+  // sh -c and a directory symlink: POSIX. On Windows registrations-replay.test.mjs
+  // runs these hooks from a profile with a space, an apostrophe and CJK through
+  // PowerShell, and through Git Bash in the job that keeps Git for Windows.
+  skip: process.platform === "win32" && "runs the hooks with sh -c; the Windows replay covers them",
 }, async (t) => {
   const home = mkdtempSync(join(tmpdir(), "ov-claude-hooks-"));
   const pluginRoot = join(home, "Application Support [plugin]");

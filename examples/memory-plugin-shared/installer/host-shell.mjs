@@ -34,13 +34,27 @@ function substitute(text, vars) {
 }
 
 /**
- * Cursor's own wrapper around a hook command on Windows, as quoted in its bug
- * reports: the payload is written to a file and piped in.
+ * Cursor's own wrapper around a hook command on Windows, as Cursor 3.32.25
+ * builds it (resources/app/out/vs/workbench/api/node/extensionHostProcess.js,
+ * `$executeHookDirect`; the same in extensions/cursor-agent-host): the payload
+ * is written to a temp file as BOM-less UTF-8 and read back with
+ * `-Encoding UTF8`, the pipe to the command is UTF-8 without a BOM, and for a
+ * command whose first word is a program (`node`, `node.exe`; ours always are)
+ * a suffix passes its exit code on. Cursor starts it with `pwsh` when that is
+ * on PATH, else Windows PowerShell 5.1, with -NoProfile -NonInteractive
+ * -ExecutionPolicy Bypass.
  * Without a payload file the same pipeline reads this process's stdin.
  */
+const CURSOR_ENCODING = "$OutputEncoding = [System.Text.UTF8Encoding]::new($false); "
+  + "try { $global:cursorHookConsoleInputEncoding = [Console]::InputEncoding; "
+  + "$null = Register-EngineEvent -SourceIdentifier PowerShell.Exiting -Action { try { [Console]::InputEncoding = $global:cursorHookConsoleInputEncoding } catch { } }; "
+  + "[Console]::InputEncoding = $OutputEncoding } catch { }; ";
+const CURSOR_EXIT = "; if ($null -ne $LASTEXITCODE -and $LASTEXITCODE -ne 0) { exit $LASTEXITCODE } "
+  + "elseif ($null -eq $LASTEXITCODE -and @($Error | Where-Object { $_.Exception -is [System.Management.Automation.CommandNotFoundException] }).Count -gt 0) { exit 127 }";
+
 function cursorWrapper(command, payloadFile) {
-  const source = payloadFile ? `Get-Content -LiteralPath ${psLiteral(payloadFile)} -Raw` : "[Console]::In.ReadToEnd()";
-  return `$OutputEncoding = [System.Text.Encoding]::UTF8; ${source} | & { $input | ${command} }`;
+  const source = payloadFile ? `Get-Content -LiteralPath ${psLiteral(payloadFile)} -Raw -Encoding UTF8` : "[Console]::In.ReadToEnd()";
+  return `${CURSOR_ENCODING}${source} | & { $input | ${command} }${CURSOR_EXIT}`;
 }
 
 /**
@@ -51,9 +65,11 @@ function cursorWrapper(command, payloadFile) {
  *   `vars`: host-provided variables (CLAUDE_PLUGIN_ROOT, ...), exported in env and substituted in text.
  *   `shell`: which Windows PowerShell runs powershell/claude-shell forms (default powershell = 5.1).
  *   `payloadFile`: Cursor only, the file its wrapper reads the payload from.
- *   `gitBash`: CodeBuddy only, the Git Bash it finds on Windows; it then runs
- *   the powershell-form command with `bash.exe -c` instead (getShellConfiguration
- *   in @tencent-ai/codebuddy-code 2.188.1, dist/codebuddy.js).
+ *   `gitBash`: the Git Bash a Windows host finds. CodeBuddy then runs the
+ *   powershell-form command with `bash.exe -c` instead (getShellConfiguration
+ *   in @tencent-ai/codebuddy-code 2.188.1, dist/codebuddy.js); Claude Code runs
+ *   its shell-form hooks and status line in Git Bash and uses PowerShell only
+ *   when Git Bash is missing (code.claude.com/docs/en/hooks, /statusline).
  * @returns {{file: string, args: string[], options: {cwd?: string, env: object, windowsHide: true,
  *   windowsVerbatimArguments: boolean, shell: false}}}
  */
@@ -80,11 +96,14 @@ export function hostInvocation(registration, { platform, vars = {}, shell = "pow
       if (platform.isWindows && gitBash && registration.host === "codebuddy") {
         return { file: gitBash, args: ["-c", command], options: base };
       }
-      const script = registration.host === "cursor" ? cursorWrapper(command, payloadFile) : command;
-      return { file: powershell, args: ["-NoProfile", "-NonInteractive", "-Command", script], options: base };
+      if (registration.host === "cursor") {
+        return { file: powershell, args: ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", cursorWrapper(command, payloadFile)], options: base };
+      }
+      return { file: powershell, args: ["-NoProfile", "-NonInteractive", "-Command", command], options: base };
     }
     case "claude-shell": {
       if (!platform.isWindows) return { file: "/bin/sh", args: ["-c", command], options: base };
+      if (gitBash) return { file: gitBash, args: ["-c", command], options: base };
       // Claude Code without Git Bash: PowerShell with -EncodedCommand (UTF-16LE base64).
       const encoded = Buffer.from(command, "utf16le").toString("base64");
       return { file: powershell, args: ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], options: base };
