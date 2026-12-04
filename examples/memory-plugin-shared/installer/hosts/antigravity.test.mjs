@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -10,7 +10,7 @@ import { ownsHook } from "../../lib/install/host-json-config.mjs";
 import { harness } from "../catalog.mjs";
 import { WriteBeforeConfirmError, createContext } from "../context.mjs";
 import { detectHarness, resolveHarnessPaths } from "../detect.mjs";
-import { createPlatform, memoryProbe } from "../platform.mjs";
+import { copyTree, createPlatform, memoryProbe } from "../platform.mjs";
 import {
   antigravityFindsNode, antigravityNext, createAntigravityHost, launcherSource, parseVersion, quotedNodeNotice, renderAntigravityPlugin, userHasOpenVikingServer,
 } from "./antigravity.mjs";
@@ -27,7 +27,8 @@ const SPEC = harness("antigravity");
 // exits with $FAKE_HOOK_EXIT (0 by default) and records how it was started.
 function writeFakeRuntime(root) {
   mkdirSync(path.join(root, "hosts"), { recursive: true });
-  cpSync(HOST_SRC, path.join(root, "hosts", "antigravity"), { recursive: true });
+  // Not fs.cpSync: on Windows, Node 22's leaves nothing under a non-ASCII path.
+  copyTree(createPlatform(), HOST_SRC, path.join(root, "hosts", "antigravity"));
   writeFileSync(path.join(root, "plugin.json"), JSON.stringify({ name: "openviking-memory", version: "9.8.7" }));
   const hook = [
     'import fs from "node:fs";',

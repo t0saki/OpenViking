@@ -21,7 +21,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -103,11 +103,11 @@ $null = $p.StandardOutput.ReadToEnd()
 $readAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 $p.WaitForExit()
 $exitAt = ([DateTimeOffset]$p.ExitTime.ToUniversalTime()).ToUnixTimeMilliseconds()
-# Diagnostics for a failure message: when the hook's stdout reached EOF, set against its exit.
-[Console]::Out.WriteLine("hook exited at $exitAt; its stdout reached EOF at $readAt")
 if ($env:OV_JOB_PRESERVE -eq '1') { [OvJob]::SetFlags($job, [uint32]$env:OV_JOB_PRESERVE_FLAGS) }
 [OvJob]::Close($job)
-[Console]::Out.WriteLine([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
+$closedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
+# A file, not stdout: see runInJob. The first line is for failure messages.
+[IO.File]::WriteAllLines($env:OV_JOB_OUT, [string[]]@("hook exited at $exitAt; its stdout reached EOF at $readAt", "$closedAt"))
 exit $p.ExitCode
 `;
 
@@ -115,8 +115,14 @@ function encoded(script) {
   return Buffer.from(script, "utf16le").toString("base64");
 }
 
+// Resolves on the runner's exit and reads its report from a file. Its stdout
+// does not end at its exit: .NET starts node with every inheritable handle of
+// the runner, including that stdout, and the hook's detached worker inherits
+// them again, so the pipe stays open until the worker ends. Waiting for it
+// would time the lock release after the worker gave up.
 function runInJob({ input, env, flags, preserve }) {
   const inputFile = join(env.OPENVIKING_STATE_DIR, "..", "payload.json");
+  const outFile = join(env.OPENVIKING_STATE_DIR, "..", "job-out.txt");
   writeFileSync(inputFile, JSON.stringify(input));
   return new Promise((resolve) => {
     const child = spawn("powershell.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", encoded(JOB_RUNNER)], {
@@ -126,6 +132,7 @@ function runInJob({ input, env, flags, preserve }) {
         OV_JOB_NODE: process.execPath,
         OV_JOB_ARGS: `"${HOOK}" stop qoder`,
         OV_JOB_INPUT: inputFile,
+        OV_JOB_OUT: outFile,
         OV_JOB_FLAGS: String(flags),
         OV_JOB_PRESERVE: preserve ? "1" : "0",
         OV_JOB_PRESERVE_FLAGS: String(flags & ~KILL_ON_JOB_CLOSE),
@@ -136,7 +143,11 @@ function runInJob({ input, env, flags, preserve }) {
     let stderr = "";
     child.stdout.on("data", (chunk) => { stdout += chunk; });
     child.stderr.on("data", (chunk) => { stderr += chunk; });
-    child.on("close", (code) => resolve({ code, stdout, stderr, closedAt: Number(stdout.trim().split(/\r?\n/u).pop()) }));
+    child.on("exit", (code) => {
+      let report = "";
+      try { report = readFileSync(outFile, "utf8"); } catch {}
+      resolve({ code, stdout: report || stdout, stderr, closedAt: Number(report.trim().split(/\r?\n/u).pop()) });
+    });
   });
 }
 

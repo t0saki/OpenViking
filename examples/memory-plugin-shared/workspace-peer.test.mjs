@@ -132,11 +132,11 @@ test("none, and the switch that predates it, both send no peer", async () => {
 test("a template can shape the id, and a list is tried in order", async () => {
   const { root, env } = await repo();
   assert.equal(resolve(root, env, { peerSource: "git-{git_remote}" }).peerId, "git-github.com-volcengine-openviking");
-  assert.equal(resolve(root, env, { peerSource: "team-{dir}" }).peerId, `team-${root.split("/").pop()}`);
+  assert.equal(resolve(root, env, { peerSource: "team-{dir}" }).peerId, `team-${root.split(/[\\/]/u).pop()}`);
 
   const noRemote = await repo({ remote: "" });
   const chain = resolve(noRemote.root, noRemote.env, { peerSource: ["{git_remote}", "team-{dir}"] });
-  assert.equal(chain.peerId, `team-${noRemote.root.split("/").pop()}`, "an empty variable falls through");
+  assert.equal(chain.peerId, `team-${noRemote.root.split(/[\\/]/u).pop()}`, "an empty variable falls through");
   assert.equal(chain.origin, "team-{dir}");
 });
 

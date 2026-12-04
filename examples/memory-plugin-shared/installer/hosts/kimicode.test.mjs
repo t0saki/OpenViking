@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { harness } from "../catalog.mjs";
 import { createContext } from "../context.mjs";
 import { resolveHarnessPaths } from "../detect.mjs";
-import { createPlatform, memoryProbe } from "../platform.mjs";
+import { copyTree, createPlatform, memoryProbe } from "../platform.mjs";
 import { hostInvocation } from "../host-shell.mjs";
 import { createKimicodeHost, kimiInstallState, kimiPluginRoot, kimiRegistrations } from "./kimicode.mjs";
 import { BusyDirectoryError, isBusyOutput } from "./opencode.mjs";
@@ -22,7 +22,8 @@ const SPEC = harness("kimicode");
 // for a Kimi bundle (install.sh:2766-2821), with a hook that exits 0.
 function writeFakeRoot(root) {
   mkdirSync(path.join(root, "hosts"), { recursive: true });
-  cpSync(HOST_SRC, path.join(root, "hosts", "kimicode"), { recursive: true });
+  // Not fs.cpSync: on Windows, Node 22's leaves nothing under a non-ASCII path.
+  copyTree(createPlatform(), HOST_SRC, path.join(root, "hosts", "kimicode"));
   for (const name of ["README.md", "README_CN.md", "DESIGN.md"]) writeFileSync(path.join(root, name), "doc\n");
   writeFileSync(path.join(root, "plugin.json"), "{\"version\":\"1.0.0\"}\n");
   const hook = 'import fs from "node:fs"; fs.readFileSync(0); process.exit(Number(process.env.FAKE_HOOK_EXIT || 0));\n';

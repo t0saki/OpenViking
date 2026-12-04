@@ -174,7 +174,7 @@ test("a directory outside any repository is not a workspace until it is marked",
   assert.equal(identity.rootKind, "config");
   assert.equal(identity.vars.git_root, "", "no repository means no repository root");
   assert.equal(identity.root, plain, "the marked directory is where the config layer is read");
-  assert.equal(identity.vars.dir, sanitizePeerId(plain.split("/").pop()));
+  assert.equal(identity.vars.dir, sanitizePeerId(plain.split(/[\\/]/u).pop()));
 });
 
 test("config.local.json marks a workspace too, and a marked subdirectory of a repo keeps the repo's git identity", async () => {
@@ -245,7 +245,7 @@ test("identity exposes every template variable, git and non-git alike", async ()
   assert.equal(identity.vars.git_remote, "github.com-volcengine-openviking");
   assert.equal(identity.vars.git_root, legacySanitize(root));
   assert.equal(identity.vars.cwd, legacySanitize(deep));
-  assert.equal(identity.vars.dir, sanitizePeerId(root.split("/").pop()));
+  assert.equal(identity.vars.dir, sanitizePeerId(root.split(/[\\/]/u).pop()));
   // `harness` belongs to the caller, not here: this result is cached on disk
   // under a cwd-only key, which two harnesses in one directory would share.
   assert.deepEqual(Object.keys(identity.vars).sort(), ["cwd", "dir", "git_remote", "git_root"]);
