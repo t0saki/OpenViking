@@ -72,7 +72,7 @@ Qoder 注册 `SessionStart`、`UserPromptSubmit`、`PreToolUse`、`Stop`、`PreC
 curl -fsSL https://openviking.ai/install | bash -s -- --uninstall --yes --harness qoder
 ```
 
-```powershell [Windows PowerShell]
+```powershell [Windows PowerShell (Beta)]
 & ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness qoder
 ```
 

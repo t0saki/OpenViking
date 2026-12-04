@@ -59,7 +59,7 @@ OpenViking 可以作为多种 Agent 运行时的上下文后端（记忆、资�
 curl -fsSL https://openviking.ai/install | bash
 ```
 
-```powershell [Windows PowerShell（Beta）]
+```powershell [Windows PowerShell (Beta)]
 irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1 | iex
 ```
 

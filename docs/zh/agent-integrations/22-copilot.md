@@ -80,7 +80,7 @@ Copilot 注册 `sessionStart`、`userPromptSubmitted`、`agentStop`、`preCompac
 curl -fsSL https://openviking.ai/install | bash -s -- --uninstall --yes --harness copilot
 ```
 
-```powershell [Windows PowerShell]
+```powershell [Windows PowerShell (Beta)]
 & ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness copilot
 ```
 

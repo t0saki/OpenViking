@@ -68,7 +68,7 @@ Re-run the install command to upgrade. To uninstall TRAE CN:
 curl -fsSL https://openviking.ai/install | bash -s -- --uninstall --yes --harness trae-cn
 ```
 
-```powershell [Windows PowerShell]
+```powershell [Windows PowerShell (Beta)]
 & ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness trae-cn
 ```
 
