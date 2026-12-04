@@ -1018,6 +1018,8 @@ for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
       const elevated = await run(shell.file, commandArgs(
         "([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)"));
       const isElevated = elevated.stdout.trim() === "True";
+      // GitHub's Windows runners are elevated, so CI proves the default choice, not only the named one.
+      if (process.env.GITHUB_ACTIONS === "true") assert.ok(isElevated, `the runner is not elevated: ${elevated.stdout}${elevated.stderr}`);
       await withUserPathRestored(shell, () => withServer({ ...site.routes, "/dl/memory-plugin-shared/installer.zip": stubZip() }, async (base) => {
         const env = envWith(box.env, {
           OPENVIKING_DOWNLOAD_BASE: `${base}/dl`, OPENVIKING_NODE_DIST: `${base}/node`, STUB_EXIT: "0",
