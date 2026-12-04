@@ -274,6 +274,9 @@ jobs:
 
           upload memory-plugin-shared/install.sh "text/plain; charset=utf-8"
           upload memory-plugin-shared/bootstrap.sh "text/plain; charset=utf-8"
+          # The launcher fetches installer.zip, so the zip goes up first.
+          upload memory-plugin-shared/installer.zip application/zip
+          upload memory-plugin-shared/install.ps1 "text/plain; charset=utf-8"
           upload memory-plugin-shared/import-history.mjs "text/javascript; charset=utf-8"
           upload releases/latest/memory-plugin-marketplace.zip application/zip
           # The manifest and the refs go up after the files they point to.

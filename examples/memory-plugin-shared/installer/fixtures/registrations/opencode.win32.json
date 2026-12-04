@@ -1,0 +1,38 @@
+{
+  "host": "opencode",
+  "os": "win32",
+  "inputs": {
+    "home": "C:\\Users\\Jane O'Doe 张三",
+    "ovHome": "C:\\Users\\Jane O'Doe 张三\\.openviking",
+    "nodeBin": "C:\\Program Files\\nodejs\\node.exe",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "~/.config/opencode/opencode.json": {
+      "mcp": {
+        "openviking": {
+          "type": "local",
+          "command": [
+            "node",
+            "C:/Users/Jane O'Doe 张三/.config/opencode/plugins/openviking/servers/mcp-proxy.mjs"
+          ],
+          "enabled": true,
+          "timeout": 15000
+        }
+      }
+    }
+  },
+  "registrations": [
+    {
+      "host": "opencode",
+      "client": "opencode",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "node",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.config/opencode/plugins/openviking/servers/mcp-proxy.mjs"
+      ]
+    }
+  ]
+}

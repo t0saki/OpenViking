@@ -1,0 +1,244 @@
+{
+  "host": "claude",
+  "os": "darwin",
+  "inputs": {
+    "home": "/Users/Jane O'Doe 张三",
+    "ovHome": "/Users/Jane O'Doe 张三/.openviking",
+    "nodeBin": "/opt/homebrew/bin/node",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "<plugin>/hooks/hooks.json": {
+      "modules": [
+        "../mods/register.ts"
+      ],
+      "hooks": {
+        "SessionStart": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\" SessionStart claude-code",
+                "timeout": 120
+              }
+            ]
+          }
+        ],
+        "UserPromptSubmit": [
+          {
+            "matcher": "",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\" UserPromptSubmit claude-code",
+                "timeout": 60
+              }
+            ]
+          }
+        ],
+        "PostToolUse": [
+          {
+            "matcher": "Read",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${CLAUDE_PLUGIN_ROOT}/hosts/claude-code/skill-experience.mjs\"",
+                "timeout": 5
+              }
+            ]
+          }
+        ],
+        "PreToolUse": [
+          {
+            "matcher": "Read|Glob|Grep|Edit|Write|Bash|PowerShell",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/uri-guard.mjs\" claude-code",
+                "timeout": 5
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "matcher": "",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\" Stop claude-code",
+                "timeout": 45
+              }
+            ]
+          }
+        ],
+        "PreCompact": [
+          {
+            "matcher": "",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\" PreCompact claude-code",
+                "timeout": 30
+              }
+            ]
+          }
+        ],
+        "SessionEnd": [
+          {
+            "matcher": "",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\" SessionEnd claude-code",
+                "timeout": 30
+              }
+            ]
+          }
+        ],
+        "SubagentStop": [
+          {
+            "matcher": "",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\" SubagentStop claude-code",
+                "timeout": 45
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "<plugin>/.mcp.json": {
+      "openviking": {
+        "command": "node",
+        "args": [
+          "${CLAUDE_PLUGIN_ROOT}/servers/mcp-proxy.mjs"
+        ],
+        "env": {
+          "OPENVIKING_HOOK_SOURCE": "claude-code"
+        }
+      }
+    },
+    "~/.claude/settings.json": {
+      "statusLine": {
+        "type": "command",
+        "command": "node -e 'const fs=require(\"fs\"),os=require(\"os\"),path=require(\"path\"),url=require(\"url\");try{const d=process.env.CLAUDE_CONFIG_DIR||path.join(os.homedir(),\".claude\");const e=JSON.parse(fs.readFileSync(path.join(d,\"plugins\",\"installed_plugins.json\"),\"utf8\")).plugins[process.argv[1]]||[];const p=(e.find(x=>x.scope===\"user\")||e[0]).installPath;import(url.pathToFileURL(path.join(p,\"scripts\",\"statusline.mjs\")).href).catch(()=>{})}catch{}' 'openviking-memory@openviking'",
+        "padding": 0
+      }
+    }
+  },
+  "registrations": [
+    {
+      "host": "claude",
+      "client": "claude-code",
+      "role": "hook",
+      "event": "SessionStart",
+      "form": "claude-shell",
+      "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\" SessionStart claude-code",
+      "timeoutMs": 120000,
+      "rootVar": "CLAUDE_PLUGIN_ROOT"
+    },
+    {
+      "host": "claude",
+      "client": "claude-code",
+      "role": "hook",
+      "event": "UserPromptSubmit",
+      "matcher": "",
+      "form": "claude-shell",
+      "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\" UserPromptSubmit claude-code",
+      "timeoutMs": 60000,
+      "rootVar": "CLAUDE_PLUGIN_ROOT"
+    },
+    {
+      "host": "claude",
+      "client": "claude-code",
+      "role": "hook",
+      "event": "PostToolUse",
+      "matcher": "Read",
+      "form": "claude-shell",
+      "command": "node \"${CLAUDE_PLUGIN_ROOT}/hosts/claude-code/skill-experience.mjs\"",
+      "timeoutMs": 5000,
+      "rootVar": "CLAUDE_PLUGIN_ROOT"
+    },
+    {
+      "host": "claude",
+      "client": "claude-code",
+      "role": "hook",
+      "event": "PreToolUse",
+      "matcher": "Read|Glob|Grep|Edit|Write|Bash|PowerShell",
+      "form": "claude-shell",
+      "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/uri-guard.mjs\" claude-code",
+      "timeoutMs": 5000,
+      "rootVar": "CLAUDE_PLUGIN_ROOT"
+    },
+    {
+      "host": "claude",
+      "client": "claude-code",
+      "role": "hook",
+      "event": "Stop",
+      "matcher": "",
+      "form": "claude-shell",
+      "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\" Stop claude-code",
+      "timeoutMs": 45000,
+      "rootVar": "CLAUDE_PLUGIN_ROOT"
+    },
+    {
+      "host": "claude",
+      "client": "claude-code",
+      "role": "hook",
+      "event": "PreCompact",
+      "matcher": "",
+      "form": "claude-shell",
+      "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\" PreCompact claude-code",
+      "timeoutMs": 30000,
+      "rootVar": "CLAUDE_PLUGIN_ROOT"
+    },
+    {
+      "host": "claude",
+      "client": "claude-code",
+      "role": "hook",
+      "event": "SessionEnd",
+      "matcher": "",
+      "form": "claude-shell",
+      "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\" SessionEnd claude-code",
+      "timeoutMs": 30000,
+      "rootVar": "CLAUDE_PLUGIN_ROOT"
+    },
+    {
+      "host": "claude",
+      "client": "claude-code",
+      "role": "hook",
+      "event": "SubagentStop",
+      "matcher": "",
+      "form": "claude-shell",
+      "command": "node \"${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs\" SubagentStop claude-code",
+      "timeoutMs": 45000,
+      "rootVar": "CLAUDE_PLUGIN_ROOT"
+    },
+    {
+      "host": "claude",
+      "client": "claude-code",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "node",
+      "args": [
+        "${CLAUDE_PLUGIN_ROOT}/servers/mcp-proxy.mjs"
+      ],
+      "env": {
+        "OPENVIKING_HOOK_SOURCE": "claude-code"
+      },
+      "rootVar": "CLAUDE_PLUGIN_ROOT"
+    },
+    {
+      "host": "claude",
+      "client": "claude-code",
+      "role": "statusline",
+      "event": "",
+      "form": "claude-shell",
+      "command": "node -e 'const fs=require(\"fs\"),os=require(\"os\"),path=require(\"path\"),url=require(\"url\");try{const d=process.env.CLAUDE_CONFIG_DIR||path.join(os.homedir(),\".claude\");const e=JSON.parse(fs.readFileSync(path.join(d,\"plugins\",\"installed_plugins.json\"),\"utf8\")).plugins[process.argv[1]]||[];const p=(e.find(x=>x.scope===\"user\")||e[0]).installPath;import(url.pathToFileURL(path.join(p,\"scripts\",\"statusline.mjs\")).href).catch(()=>{})}catch{}' 'openviking-memory@openviking'"
+    }
+  ]
+}

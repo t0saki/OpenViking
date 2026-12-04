@@ -1,0 +1,152 @@
+{
+  "host": "copilot",
+  "os": "linux",
+  "inputs": {
+    "home": "/home/Jane O'Doe 张三",
+    "ovHome": "/home/Jane O'Doe 张三/.openviking",
+    "nodeBin": "/usr/bin/node",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "~/.copilot/hooks/openviking-copilot.json": {
+      "version": 1,
+      "hooks": {
+        "sessionStart": [
+          {
+            "type": "command",
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='copilot' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs' sessionStart copilot # openviking-memory",
+            "timeoutSec": 30
+          }
+        ],
+        "userPromptSubmitted": [
+          {
+            "type": "command",
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='copilot' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs' userPromptSubmitted copilot # openviking-memory",
+            "timeoutSec": 30
+          }
+        ],
+        "preToolUse": [
+          {
+            "type": "command",
+            "matcher": "view|create|edit|grep|glob|bash|powershell",
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='copilot' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/copilot/scripts/uri-guard.mjs' copilot # openviking-memory",
+            "timeoutSec": 5
+          }
+        ],
+        "agentStop": [
+          {
+            "type": "command",
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='copilot' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs' agentStop copilot # openviking-memory",
+            "timeoutSec": 30
+          }
+        ],
+        "preCompact": [
+          {
+            "type": "command",
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='copilot' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs' preCompact copilot # openviking-memory",
+            "timeoutSec": 30
+          }
+        ],
+        "sessionEnd": [
+          {
+            "type": "command",
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='copilot' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs' sessionEnd copilot # openviking-memory",
+            "timeoutSec": 30
+          }
+        ]
+      }
+    },
+    "~/.copilot/mcp-config.json": {
+      "mcpServers": {
+        "openviking": {
+          "type": "stdio",
+          "command": "/usr/bin/node",
+          "args": [
+            "/home/Jane O'Doe 张三/.openviking/agent-integrations/copilot/servers/mcp-proxy.mjs"
+          ],
+          "tools": [
+            "*"
+          ],
+          "env": {
+            "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+            "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+            "OPENVIKING_HOOK_SOURCE": "copilot"
+          }
+        }
+      }
+    }
+  },
+  "registrations": [
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "hook",
+      "event": "sessionStart",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='copilot' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs' sessionStart copilot # openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "hook",
+      "event": "userPromptSubmitted",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='copilot' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs' userPromptSubmitted copilot # openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "hook",
+      "event": "preToolUse",
+      "matcher": "view|create|edit|grep|glob|bash|powershell",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='copilot' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/copilot/scripts/uri-guard.mjs' copilot # openviking-memory",
+      "timeoutMs": 5000
+    },
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "hook",
+      "event": "agentStop",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='copilot' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs' agentStop copilot # openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "hook",
+      "event": "preCompact",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='copilot' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs' preCompact copilot # openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "hook",
+      "event": "sessionEnd",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='copilot' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs' sessionEnd copilot # openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "/usr/bin/node",
+      "args": [
+        "/home/Jane O'Doe 张三/.openviking/agent-integrations/copilot/servers/mcp-proxy.mjs"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "copilot"
+      }
+    }
+  ]
+}

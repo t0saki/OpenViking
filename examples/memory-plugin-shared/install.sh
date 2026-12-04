@@ -4303,6 +4303,12 @@ print_intro
 
 case "$(uname -s)" in
   Darwin|Linux) ;;
+  # Git Bash, MSYS2 and Cygwin on Windows: the Windows installer is install.ps1.
+  MINGW*|MSYS*|CYGWIN*)
+    err "$(t 'This installer is for macOS and Linux. On Windows, run this in PowerShell:' '此安装器用于 macOS 和 Linux。在 Windows 上，请在 PowerShell 中运行：')"
+    err "  irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1 | iex"
+    exit 1
+    ;;
   *) err "Unsupported OS: $(uname -s). Only macOS and Linux are supported."; exit 1 ;;
 esac
 command -v node >/dev/null 2>&1 || {

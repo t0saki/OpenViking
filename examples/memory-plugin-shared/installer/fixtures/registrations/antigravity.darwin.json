@@ -1,0 +1,123 @@
+{
+  "host": "antigravity",
+  "os": "darwin",
+  "inputs": {
+    "home": "/Users/Jane O'Doe 张三",
+    "ovHome": "/Users/Jane O'Doe 张三/.openviking",
+    "nodeBin": "/opt/homebrew/bin/node",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "~/.gemini/config/plugins/openviking-memory/hooks.json": {
+      "openviking-memory": {
+        "SessionStart": [
+          {
+            "type": "command",
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='antigravity' '/opt/homebrew/bin/node' '/Users/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/antigravity/scripts/hook.mjs' session-start antigravity # openviking-memory",
+            "timeout": 30
+          }
+        ],
+        "PreInvocation": [
+          {
+            "type": "command",
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='antigravity' '/opt/homebrew/bin/node' '/Users/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/antigravity/scripts/hook.mjs' pre-invocation antigravity # openviking-memory",
+            "timeout": 20
+          }
+        ],
+        "PreToolUse": [
+          {
+            "matcher": "*",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='antigravity' '/opt/homebrew/bin/node' '/Users/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/antigravity/scripts/uri-guard.mjs' antigravity # openviking-memory",
+                "timeout": 5
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "type": "command",
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='antigravity' '/opt/homebrew/bin/node' '/Users/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/antigravity/scripts/hook.mjs' stop antigravity # openviking-memory",
+            "timeout": 30
+          }
+        ]
+      }
+    },
+    "~/.gemini/config/plugins/openviking-memory/mcp_config.json": {
+      "mcpServers": {
+        "openviking": {
+          "command": "/opt/homebrew/bin/node",
+          "args": [
+            "/Users/Jane O'Doe 张三/.openviking/agent-integrations/antigravity/servers/mcp-proxy.mjs"
+          ],
+          "env": {
+            "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+            "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+            "OPENVIKING_HOOK_SOURCE": "antigravity"
+          }
+        }
+      }
+    }
+  },
+  "registrations": [
+    {
+      "host": "antigravity",
+      "client": "antigravity",
+      "role": "hook",
+      "event": "SessionStart",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='antigravity' '/opt/homebrew/bin/node' '/Users/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/antigravity/scripts/hook.mjs' session-start antigravity # openviking-memory",
+      "cwd": "/Users/Jane O'Doe 张三/.gemini/config/plugins/openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "antigravity",
+      "client": "antigravity",
+      "role": "hook",
+      "event": "PreInvocation",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='antigravity' '/opt/homebrew/bin/node' '/Users/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/antigravity/scripts/hook.mjs' pre-invocation antigravity # openviking-memory",
+      "cwd": "/Users/Jane O'Doe 张三/.gemini/config/plugins/openviking-memory",
+      "timeoutMs": 20000
+    },
+    {
+      "host": "antigravity",
+      "client": "antigravity",
+      "role": "hook",
+      "event": "PreToolUse",
+      "matcher": "*",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='antigravity' '/opt/homebrew/bin/node' '/Users/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/antigravity/scripts/uri-guard.mjs' antigravity # openviking-memory",
+      "cwd": "/Users/Jane O'Doe 张三/.gemini/config/plugins/openviking-memory",
+      "timeoutMs": 5000
+    },
+    {
+      "host": "antigravity",
+      "client": "antigravity",
+      "role": "hook",
+      "event": "Stop",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='antigravity' '/opt/homebrew/bin/node' '/Users/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/antigravity/scripts/hook.mjs' stop antigravity # openviking-memory",
+      "cwd": "/Users/Jane O'Doe 张三/.gemini/config/plugins/openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "antigravity",
+      "client": "antigravity",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "/opt/homebrew/bin/node",
+      "args": [
+        "/Users/Jane O'Doe 张三/.openviking/agent-integrations/antigravity/servers/mcp-proxy.mjs"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "antigravity"
+      }
+    }
+  ]
+}

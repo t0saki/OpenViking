@@ -24,6 +24,7 @@ import {
   whichCommand,
   WORKSPACE_PEER_HINT,
 } from "../agent-hook-plugin/lib/doctor-core.mjs";
+import { homeEnv, withPath } from "./test-home.mjs";
 
 const b64 = (s) => Buffer.from(s).toString("base64url");
 
@@ -275,7 +276,7 @@ test("assessProbes recognises the docker pending-config stub", () => {
 
 test("checkWorkspace tells a directory that is no workspace what to create", () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "ov-doctor-ws-")));
-  const env = { HOME: "/nonexistent-home", OPENVIKING_STATE_DIR: join(dir, ".state") };
+  const env = { ...homeEnv("/nonexistent-home"), OPENVIKING_STATE_DIR: join(dir, ".state") };
 
   const report = createReport();
   const summary = checkWorkspace(report, { cwd: dir, env });
@@ -304,7 +305,7 @@ test("checkWorkspace tells a directory that is no workspace what to create", () 
 // is by never being read: every loader used to leave the client version behind.
 test("checkWorkspace warns when the workspace asks for a newer client", () => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), "ov-doctor-minver-")));
-  const env = { HOME: "/nonexistent-home", OPENVIKING_STATE_DIR: join(dir, ".state") };
+  const env = { ...homeEnv("/nonexistent-home"), OPENVIKING_STATE_DIR: join(dir, ".state") };
   mkdirSync(join(dir, ".openviking"), { recursive: true });
   writeFileSync(
     join(dir, ".openviking", "config.json"),
@@ -352,7 +353,7 @@ test("the hook hosts' doctor reports no hook-budget overrun at any request timeo
       cwd: home,
       // Only node on PATH, so the doctor's `<client> --version` probe never
       // starts a host editor installed on the machine running the suite.
-      env: { ...env, ...extra, HOME: home, PATH: dirname(process.execPath) },
+      env: withPath({ ...env, ...extra, ...homeEnv(home) }, dirname(process.execPath)),
       encoding: "utf8",
     });
     const config = JSON.parse(run.stdout).sections.find((section) => section.title === "Configuration");
@@ -377,7 +378,7 @@ test("the hook hosts' doctor hands Claude Code and Codex over to their own docto
   const runningFrom = (args, extra = {}) => {
     const run = spawnSync(process.execPath, [doctor, ...args, "--offline", "--json"], {
       cwd: home,
-      env: { ...env, ...extra, HOME: home, PATH: dirname(process.execPath) },
+      env: withPath({ ...env, ...extra, ...homeEnv(home) }, dirname(process.execPath)),
       encoding: "utf8",
     });
     const install = JSON.parse(run.stdout).sections.find((section) => section.title === "Plugin install");

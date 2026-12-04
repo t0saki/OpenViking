@@ -4,9 +4,9 @@
  * Claude Code's `hookSpecificOutput` (DESIGN.md §4–§5).
  */
 
-import { homedir } from "node:os";
 import { join } from "node:path";
 
+import { userHome } from "../../lib/home.mjs";
 import { DEFAULT_TOOL_HINTS } from "../../lib/uri-guard.mjs";
 import { decode } from "./decode.mjs";
 
@@ -27,6 +27,16 @@ const toolHints = Object.fromEntries(
 );
 
 const INJECTS = new Set(["sessionStart", "userPromptSubmitted"]);
+
+/**
+ * Write events that finish inside the hook on this OS. Copilot on Windows
+ * contains each hook's process tree in a job object, and a detached worker
+ * cannot break away from it, so the worker would die with the hook
+ * (host-copilot.md §5). The 25 s budgets fit under the hook's timeoutSec 30.
+ */
+export function copilotSyncEvents(platform) {
+  return platform === "win32" ? ["agentStop", "preCompact", "sessionEnd"] : undefined;
+}
 
 /** @type {import("../../lib/flow/host.d.mts").Host} */
 export default {
@@ -49,6 +59,7 @@ export default {
     sessionEnd: 25_000,
   },
   canDetach: true,
+  syncEvents: copilotSyncEvents(process.platform),
   facts: {
     // MCP servers get COPILOT_AGENT_SESSION_ID, but one server outlives /clear
     // and /new, so the model names the session itself (DESIGN.md §12).
@@ -78,7 +89,7 @@ export default {
   locate(ref) {
     const value = String(ref || "");
     if (!value || value.includes("/") || value.includes("\\")) return value || null;
-    return join(process.env.COPILOT_HOME || join(homedir(), ".copilot"), "session-state", value, "events.jsonl");
+    return join(process.env.COPILOT_HOME || join(userHome(), ".copilot"), "session-state", value, "events.jsonl");
   },
   decode,
   tool(payload) {

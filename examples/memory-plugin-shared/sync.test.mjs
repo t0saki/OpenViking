@@ -137,7 +137,8 @@ test("git holds the copies the directory-installed plugins need, and no others",
 // carried by hosts that install it as a plain directory, so every module it
 // reaches is committed code a reviewer reads. It has no hooks and no knobs; the
 // connection half of the shared loader (`buildProxyConnection`) is what keeps
-// it at five modules instead of the whole schema-and-workspace closure.
+// it at six modules instead of the whole schema-and-workspace closure (the
+// sixth, home.mjs, resolves `~` and the home the same way on every OS).
 test("the portable agent-plugins bundle stays connection-only", async () => {
   const target = (await resolveTargets())
     .find((entry) => relative(ROOT, entry.dir) === join("agent-plugins", "servers", "shared"));
@@ -145,6 +146,7 @@ test("the portable agent-plugins bundle stays connection-only", async () => {
   assert.deepEqual(target.files, [
     "credentials.mjs",
     "debug-log.mjs",
+    "home.mjs",
     "mcp-proxy-config.mjs",
     "mcp-proxy-core.mjs",
     "ov-http.mjs",

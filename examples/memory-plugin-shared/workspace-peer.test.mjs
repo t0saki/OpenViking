@@ -14,6 +14,7 @@ import {
   resolvePluginPeerId,
 } from "../agent-hook-plugin/lib/workspace-peer.mjs";
 import { resolveWorkspaceIdentity } from "../agent-hook-plugin/lib/workspace-identity.mjs";
+import { homeEnv } from "./test-home.mjs";
 
 async function repo({ remote = "git@github.com:volcengine/OpenViking.git", git = true, marked = false } = {}) {
   const root = realpathSync(await mkdtemp(join(tmpdir(), "ov-peer-")));
@@ -28,7 +29,7 @@ async function repo({ remote = "git@github.com:volcengine/OpenViking.git", git =
     await mkdir(join(root, ".openviking"), { recursive: true });
     await writeFile(join(root, ".openviking", "config.json"), '{"version":1}\n');
   }
-  const env = { HOME: "/nonexistent-home", OPENVIKING_STATE_DIR: join(root, ".state") };
+  const env = { ...homeEnv("/nonexistent-home"), OPENVIKING_STATE_DIR: join(root, ".state") };
   return { root, env };
 }
 

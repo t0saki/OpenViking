@@ -26,7 +26,12 @@ function fingerprint(root) {
   return hash.digest("hex");
 }
 
-export function manageSkill(action, source, destination, statePath, adoptUntracked = "0") {
+/**
+ * `rename` replaces fs.renameSync: the Windows installer passes one that
+ * retries briefly while an editor, the agent or a virus scan holds a file in
+ * the directory. The CLI (install.sh) never passes it.
+ */
+export function manageSkill(action, source, destination, statePath, adoptUntracked = "0", { rename = fs.renameSync } = {}) {
   fs.mkdirSync(dirname(statePath), { recursive: true });
   const lock = `${statePath}.lock`;
   try { fs.mkdirSync(lock); } catch (error) {
@@ -68,17 +73,17 @@ export function manageSkill(action, source, destination, statePath, adoptUntrack
     let published = false;
     try {
       fs.cpSync(source, staging, { recursive: true, dereference: false });
-      if (current) { fs.renameSync(destination, backup); backedUp = true; }
-      fs.renameSync(staging, destination);
+      if (current) { rename(destination, backup); backedUp = true; }
+      rename(staging, destination);
       published = true;
       const installed = fs.lstatSync(destination);
       fs.writeFileSync(stateTmp, JSON.stringify({
         destination, dev: installed.dev, ino: installed.ino, digest: fingerprint(destination),
       }), { mode: 0o600 });
-      fs.renameSync(stateTmp, statePath);
+      rename(stateTmp, statePath);
     } catch (error) {
       if (published) fs.rmSync(destination, { recursive: true, force: true });
-      if (backedUp) fs.renameSync(backup, destination);
+      if (backedUp) rename(backup, destination);
       throw error;
     } finally {
       fs.rmSync(staging, { recursive: true, force: true });

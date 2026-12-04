@@ -14,6 +14,7 @@ import {
 } from "../agent-hook-runtime.mjs";
 import { isCaptureEnabled } from "../capture-utils.mjs";
 import { isBypassed } from "../session-model.mjs";
+import { canonicalCwd } from "../win-path.mjs";
 import { capture } from "./capture.mjs";
 import { deliverPointer } from "./pointer.mjs";
 import { promptSubmit } from "./prompt.mjs";
@@ -87,7 +88,7 @@ export async function runStage(host, event, payload = {}, { detached = false, cf
   if (stage === "toolCall") return toolCall(host, payload, event);
 
   const read = host.read(event, payload, { text: transcriptReader(host) }) || {};
-  const cwd = read.cwd || resolveAgentCwd(payload);
+  const cwd = read.cwd ? canonicalCwd(read.cwd) : resolveAgentCwd(payload);
   const cfg = given || loadAgentHookConfig(host.id, cwd, host.config);
   const { log, logError } = createAgentLogger(host.id, event, cfg);
   const nativeId = nativeSessionId(host, event, payload, read);

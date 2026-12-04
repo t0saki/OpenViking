@@ -1,0 +1,230 @@
+{
+  "host": "codex",
+  "os": "linux",
+  "inputs": {
+    "home": "/home/Jane O'Doe 张三",
+    "ovHome": "/home/Jane O'Doe 张三/.openviking",
+    "nodeBin": "/usr/bin/node",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "<plugin>/hosts/codex/hooks.json": {
+      "hooks": {
+        "SessionStart": [
+          {
+            "matcher": "clear|startup|resume|compact",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${PLUGIN_ROOT}/scripts/hook.mjs\" SessionStart codex",
+                "timeout": 70
+              }
+            ]
+          }
+        ],
+        "UserPromptSubmit": [
+          {
+            "matcher": "*",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${PLUGIN_ROOT}/scripts/hook.mjs\" UserPromptSubmit codex",
+                "timeout": 130
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "matcher": "*",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${PLUGIN_ROOT}/scripts/hook.mjs\" Stop codex",
+                "timeout": 30
+              }
+            ]
+          },
+          {
+            "matcher": "*",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${PLUGIN_ROOT}/hosts/codex/usage/report.mjs\"",
+                "timeout": 5
+              }
+            ]
+          }
+        ],
+        "SessionEnd": [
+          {
+            "matcher": "*",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${PLUGIN_ROOT}/scripts/hook.mjs\" SessionEnd codex",
+                "timeout": 3
+              }
+            ]
+          }
+        ],
+        "PreCompact": [
+          {
+            "matcher": "*",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${PLUGIN_ROOT}/scripts/hook.mjs\" PreCompact codex",
+                "timeout": 60
+              }
+            ]
+          }
+        ],
+        "PostToolUse": [
+          {
+            "matcher": "Bash|(?:functions\\.)?exec|mcp__.*openviking.*__.*",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node \"${PLUGIN_ROOT}/hosts/codex/usage/track-lookup.mjs\"",
+                "timeout": 5
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "<plugin>/hosts/codex/.mcp.json": {
+      "mcpServers": {
+        "openviking-memory": {
+          "command": "node",
+          "args": [
+            "servers/mcp-proxy.mjs"
+          ],
+          "cwd": ".",
+          "env": {
+            "OPENVIKING_HOOK_SOURCE": "codex"
+          },
+          "startup_timeout_sec": 30,
+          "env_vars": [
+            "OPENVIKING_CLI_CONFIG_FILE",
+            "OPENVIKING_CONFIG_FILE",
+            "OPENVIKING_HOME",
+            "OPENVIKING_STATE_DIR",
+            "OPENVIKING_URL",
+            "OPENVIKING_BASE_URL",
+            "OPENVIKING_MCP_URL",
+            "OPENVIKING_API_KEY",
+            "OPENVIKING_BEARER_TOKEN",
+            "OPENVIKING_AUTH_MODE",
+            "OPENVIKING_ACCOUNT",
+            "OPENVIKING_USER",
+            "OPENVIKING_PEER_ID",
+            "OPENVIKING_CREDENTIAL_SOURCE",
+            "OPENVIKING_CREDENTIALS_SOURCE",
+            "OPENVIKING_RECALL_PEER_SCOPE",
+            "OPENVIKING_TIMEOUT_MS",
+            "OPENVIKING_DEBUG",
+            "OPENVIKING_DEBUG_LOG",
+            "OPENVIKING_EXTRA_HEADERS"
+          ]
+        }
+      }
+    }
+  },
+  "registrations": [
+    {
+      "host": "codex",
+      "client": "codex",
+      "role": "hook",
+      "event": "SessionStart",
+      "matcher": "clear|startup|resume|compact",
+      "form": "sh",
+      "command": "node \"${PLUGIN_ROOT}/scripts/hook.mjs\" SessionStart codex",
+      "timeoutMs": 70000,
+      "rootVar": "PLUGIN_ROOT"
+    },
+    {
+      "host": "codex",
+      "client": "codex",
+      "role": "hook",
+      "event": "UserPromptSubmit",
+      "matcher": "*",
+      "form": "sh",
+      "command": "node \"${PLUGIN_ROOT}/scripts/hook.mjs\" UserPromptSubmit codex",
+      "timeoutMs": 130000,
+      "rootVar": "PLUGIN_ROOT"
+    },
+    {
+      "host": "codex",
+      "client": "codex",
+      "role": "hook",
+      "event": "Stop",
+      "matcher": "*",
+      "form": "sh",
+      "command": "node \"${PLUGIN_ROOT}/scripts/hook.mjs\" Stop codex",
+      "timeoutMs": 30000,
+      "rootVar": "PLUGIN_ROOT"
+    },
+    {
+      "host": "codex",
+      "client": "codex",
+      "role": "hook",
+      "event": "Stop",
+      "matcher": "*",
+      "form": "sh",
+      "command": "node \"${PLUGIN_ROOT}/hosts/codex/usage/report.mjs\"",
+      "timeoutMs": 5000,
+      "rootVar": "PLUGIN_ROOT"
+    },
+    {
+      "host": "codex",
+      "client": "codex",
+      "role": "hook",
+      "event": "SessionEnd",
+      "matcher": "*",
+      "form": "sh",
+      "command": "node \"${PLUGIN_ROOT}/scripts/hook.mjs\" SessionEnd codex",
+      "timeoutMs": 3000,
+      "rootVar": "PLUGIN_ROOT"
+    },
+    {
+      "host": "codex",
+      "client": "codex",
+      "role": "hook",
+      "event": "PreCompact",
+      "matcher": "*",
+      "form": "sh",
+      "command": "node \"${PLUGIN_ROOT}/scripts/hook.mjs\" PreCompact codex",
+      "timeoutMs": 60000,
+      "rootVar": "PLUGIN_ROOT"
+    },
+    {
+      "host": "codex",
+      "client": "codex",
+      "role": "hook",
+      "event": "PostToolUse",
+      "matcher": "Bash|(?:functions\\.)?exec|mcp__.*openviking.*__.*",
+      "form": "sh",
+      "command": "node \"${PLUGIN_ROOT}/hosts/codex/usage/track-lookup.mjs\"",
+      "timeoutMs": 5000,
+      "rootVar": "PLUGIN_ROOT"
+    },
+    {
+      "host": "codex",
+      "client": "codex",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "node",
+      "args": [
+        "servers/mcp-proxy.mjs"
+      ],
+      "env": {
+        "OPENVIKING_HOOK_SOURCE": "codex"
+      },
+      "cwd": "${PLUGIN_ROOT}/.",
+      "rootVar": "PLUGIN_ROOT"
+    }
+  ]
+}

@@ -1,0 +1,216 @@
+name: Plugin Tests (Windows)
+
+# The agent plugins and the native Windows installer on a real Windows runner,
+# with Git Bash out of the way: a Windows user without Git for Windows must get
+# the same result, so nothing here may reach for bash. The Linux side of the
+# same tests, and the install.sh / engine parity test, run in pr.yml.
+
+on:
+  pull_request:
+    branches: [main, develop]
+    # The plugin paths .github/scripts/ci_plan.py counts for pr.yml's plugin-tests.
+    paths:
+      - 'examples/*plugin*/**'
+      - 'examples/*extension*/**'
+      - 'examples/memory-plugin-shared/**'
+      - 'examples/.claude-plugin/**'
+      - 'examples/.agents/**'
+      - 'examples/skills/**'
+      - 'agent-plugins/**'
+      - '.github/scripts/*plugin*'
+      - '.github/scripts/*marketplace*'
+      - '.github/scripts/*installer*'
+      - '.github/workflows/plugin-tests-windows.yml'
+  push:
+    branches: [feat/windows-installer]   # DEV-ONLY: remove before the upstream PR
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: plugin-tests-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Tests that only mean something on Windows, each in a step of its own below,
+  # so the unit run leaves them out and a failure names what broke.
+  WINDOWS_SUITES: >-
+    examples/memory-plugin-shared/installer/launcher.test.mjs
+    examples/memory-plugin-shared/installer/registrations-replay.test.mjs
+    examples/memory-plugin-shared/detached-writer-survival.test.mjs
+  # Every bash or sh the job starts by name lands here instead of in Git Bash
+  # or the WSL launcher, and the last step fails the job if anything did.
+  TRIPWIRE_DIR: C:\ov-tripwire
+
+jobs:
+  windows:
+    name: windows-2025 / Node ${{ matrix.node }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        # 22 is the floor the launcher installs (build-spec §2.4); pi needs 22.19+.
+        node: ['22', '24']
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      # The runner's system git converts to CRLF on checkout, which would change
+      # the bytes of every golden and script the tests compare.
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ matrix.node }}
+
+      - run: npm ci --prefix examples/dsh-memory-plugin
+      - run: npm ci --prefix examples/pi-coding-agent-extension --ignore-scripts
+
+      - name: Generate the shared runtime copies
+        run: node examples/memory-plugin-shared/sync.mjs
+
+      - name: Hide Git Bash
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path 'C:\Program Files\Git') {
+            Rename-Item 'C:\Program Files\Git' 'Git.hidden'
+          }
+          New-Item -ItemType Directory -Force -Path $env:TRIPWIRE_DIR | Out-Null
+          # cmd shims catch PATHEXT lookups (cmd.exe, PowerShell).
+          foreach ($name in @('bash', 'sh')) {
+            $cmd = "@echo off`r`n>>""%~dp0hits.log"" echo %~n0 %*`r`necho Git Bash is hidden in this job: %~n0 must not run. 1>&2`r`nexit /b 97`r`n"
+            [IO.File]::WriteAllText((Join-Path $env:TRIPWIRE_DIR "$name.cmd"), $cmd, (New-Object Text.ASCIIEncoding))
+          }
+          # Real executables catch a direct spawn, which looks for .com/.exe
+          # only and would otherwise find C:\Windows\System32\bash.exe (WSL).
+          $source = @"
+          using System; using System.IO;
+          public static class Tripwire {
+            public static int Main(string[] args) {
+              string self = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+              File.AppendAllText(Path.Combine(Path.GetDirectoryName(self), "hits.log"),
+                Path.GetFileNameWithoutExtension(self) + " " + String.Join(" ", args) + Environment.NewLine);
+              Console.Error.WriteLine("Git Bash is hidden in this job: bash must not run.");
+              return 97;
+            }
+          }
+          "@
+          try {
+            Add-Type -TypeDefinition $source -OutputAssembly (Join-Path $env:TRIPWIRE_DIR 'bash.exe') -OutputType ConsoleApplication
+            Copy-Item (Join-Path $env:TRIPWIRE_DIR 'bash.exe') (Join-Path $env:TRIPWIRE_DIR 'sh.exe')
+          } catch {
+            Write-Warning "Could not build the bash.exe tripwire; the .cmd ones still stand: $_"
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $env:TRIPWIRE_DIR
+
+      - name: Git Bash is out of reach
+        run: |
+          $found = Get-Command bash, sh -All -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
+          $found
+          if ($found | Where-Object { $_ -notlike "$env:TRIPWIRE_DIR\*" -and $_ -notlike "$env:SystemRoot\System32\bash.exe" }) {
+            throw 'a bash or sh outside the tripwire is still on PATH'
+          }
+          if ((Get-Command bash).Source -notlike "$env:TRIPWIRE_DIR\*") { throw 'the tripwire is not first on PATH' }
+
+      - name: Unit tests
+        run: |
+          $patterns = @(
+            'examples/*/scripts/*.test.mjs',
+            'examples/*/scripts/lib/*.test.mjs',
+            'examples/*/servers/*.test.mjs',
+            'examples/*/tests/*.test.mjs',
+            'examples/*-plugin/*.test.mjs',
+            'examples/*/hosts/*/*.test.mjs',
+            'examples/memory-plugin-shared/*.test.mjs',
+            'examples/memory-plugin-shared/installer/*.test.mjs',
+            'examples/memory-plugin-shared/installer/hosts/*.test.mjs',
+            'examples/memory-plugin-shared/installer/steps/*.test.mjs',
+            'agent-plugins/*.test.mjs'
+          )
+          $skip = $env:WINDOWS_SUITES -split '\s+' | Where-Object { $_ }
+          $files = $patterns |
+            ForEach-Object { Get-ChildItem -Path $_ -File -ErrorAction SilentlyContinue } |
+            ForEach-Object { (Resolve-Path -Relative $_.FullName) -replace '\\', '/' -replace '^\./', '' } |
+            Sort-Object -Unique |
+            Where-Object { $skip -notcontains $_ }
+          # With no files, node --test would run everything it finds instead.
+          if (-not $files) { throw 'no test files matched' }
+          # Tests that drive install.sh skip themselves on win32 and say why.
+          node --test @files
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Launcher under Windows PowerShell 5.1 and PowerShell 7
+        run: node --test examples/memory-plugin-shared/installer/launcher.test.mjs
+
+      - name: Hook registrations replayed the way each host runs them
+        run: node --test examples/memory-plugin-shared/installer/registrations-replay.test.mjs
+
+      - name: Detached writer survives the hook process and a job object
+        run: node --test examples/memory-plugin-shared/detached-writer-survival.test.mjs
+
+      - name: Nothing called bash
+        if: always()
+        run: |
+          $log = Join-Path $env:TRIPWIRE_DIR 'hits.log'
+          if (Test-Path $log) {
+            Get-Content $log
+            throw 'bash or sh was called while Git Bash was hidden (calls above)'
+          }
+
+      # The checkout action's post step runs git.
+      - name: Restore Git
+        if: always()
+        shell: powershell
+        run: |
+          if (Test-Path 'C:\Program Files\Git.hidden') { Rename-Item 'C:\Program Files\Git.hidden' 'Git' }
+
+  # CodeBuddy runs hooks through Git Bash when it finds one and through
+  # PowerShell otherwise (host-codebuddy.md §1), so its registration has to
+  # work both ways. The job above proves the PowerShell way; this one keeps
+  # Git for Windows in place.
+  codebuddy-git-bash:
+    name: windows-2025 / CodeBuddy with Git Bash
+    runs-on: windows-2025
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24'
+
+      - name: Generate the shared runtime copies
+        run: node examples/memory-plugin-shared/sync.mjs
+
+      - name: Git Bash is present
+        run: |
+          if (-not (Test-Path 'C:\Program Files\Git\bin\bash.exe')) { throw 'Git Bash is missing from this runner image' }
+
+      - name: CodeBuddy registrations with Git Bash available
+        env:
+          OPENVIKING_TEST_GIT_BASH: 'C:\Program Files\Git\bin\bash.exe'
+        run: |
+          $files = @(
+            'examples/memory-plugin-shared/installer/registrations-replay.test.mjs',
+            'examples/memory-plugin-shared/installer/hosts/codebuddy.test.mjs',
+            'examples/memory-plugin-shared/installer/steps/marketplace-host.test.mjs'
+          ) | Where-Object { Test-Path $_ }
+          if (-not $files) { throw 'no CodeBuddy test files found' }
+          node --test --test-name-pattern="[Cc]ode[Bb]uddy" @files
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

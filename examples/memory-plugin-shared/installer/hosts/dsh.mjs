@@ -1,0 +1,503 @@
+/**
+ * Install step for DeepSeek Harness: the npm dsh CLI (`dsh`) and DeepSeek
+ * Harness Desktop (`dsh-desktop`, through Desktop's own dsh command). The
+ * bundle runs in-process, so nothing but `dsh plugin add` is written.
+ *
+ * Lifted from install.sh (104af1ba9): dsh detection :530-578, profile
+ * :1402-1419, spec and dev packing :1422-1446 and :1545-1599, install_dsh
+ * :1448-1465, Desktop :1467-1539, plan :4104-4113, validation :3819-3852,
+ * next steps :4258-4274.
+ *
+ * Windows (host-dsh.md §4): the npm CLI is `dsh.cmd`, started through
+ * cli-launch; Desktop's command is
+ * %LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd
+ * (catalog cli.known) or OPENVIKING_DSH_DESKTOP_CLI; Desktop keeps running in
+ * the tray when its window closes, so it is quit from the tray icon, and a
+ * running Desktop is found with Win32_Process.
+ */
+
+import { createHash } from "node:crypto";
+import fs from "node:fs";
+
+import { powershellArg } from "../../lib/install/registrations.mjs";
+import { DSH_PACKAGE, harness } from "../catalog.mjs";
+import { detectHarness } from "../detect.mjs";
+
+const DEFAULT_PROFILE = "web";
+const DESKTOP_PROFILE = "desktop";
+const RUNTIME_MARKER = "openviking-memory-runtime";
+const TARBALL = "openviking-dsh-memory-plugin.tgz";
+// pgrep pattern for Desktop's main process (install.sh:1475).
+const MAC_DESKTOP_PROCESS = "DeepSeek Harness\\.app/Contents/MacOS/DeepSeek Harness( -psn_[0-9_]+)?$";
+// Desktop's main process on Windows: the app exe; no double quotes, so Node's
+// argument quoting cannot change it.
+const WIN_DESKTOP_QUERY = "Get-CimInstance Win32_Process -Filter 'Name=''DeepSeek Harness.exe''' | ForEach-Object { $_.CommandLine }";
+// Desktop's per-user NSIS installer records InstallLocation under an HKCU
+// uninstall key whose name (the appId GUID) is not known here, so every
+// InstallLocation is listed and the one holding Desktop's dsh.cmd wins
+// (host-dsh.md §1, apps/desktop/scripts/installer.nsh:263). UTF-8 output so a
+// CJK user name survives; Node decodes stdout as UTF-8.
+const WIN_INSTALL_LOCATIONS_QUERY = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
+  + "Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue "
+  + "| Where-Object { $_.InstallLocation } | ForEach-Object { $_.InstallLocation }";
+// Desktop's dsh command below its install directory (host-dsh.md §1).
+const WIN_DESKTOP_CLI_IN_INSTALL = ["resources", "runtime", "cli", "bin", "dsh.cmd"];
+
+// ---------------------------------------------------------------------------
+// Pure helpers
+// ---------------------------------------------------------------------------
+
+/**
+ * Whether `file` (after following links) is Desktop's own dsh launcher
+ * (install.sh:549-554). install.sh applies its `*.app/...` pattern on every
+ * POSIX system, Linux included, so every non-win32 OS uses the darwin list.
+ */
+export function isDesktopLauncher(platform, file) {
+  const { excludeSuffixes } = harness("dsh").detect;
+  const suffixes = excludeSuffixes[platform.os] || [];
+  const real = String(platform.probe.realpath(file));
+  if (platform.isWindows) {
+    const text = real.replace(/\//gu, "\\").toLowerCase();
+    return suffixes.some((suffix) => text.endsWith(suffix.toLowerCase()));
+  }
+  return suffixes.some((suffix) => real.endsWith(suffix));
+}
+
+/** The npm dsh: the first dsh on PATH, unless that one is Desktop's (install.sh:556-560). */
+export function npmDshPath(platform) {
+  const found = platform.which("dsh");
+  return found && !isDesktopLauncher(platform, found) ? found : null;
+}
+
+/**
+ * Desktop's dsh command, or null (install.sh:564-578). Offered on macOS and
+ * Windows. Order: OPENVIKING_DSH_DESKTOP_CLI, the default install locations,
+ * on win32 the InstallLocation values Desktop's installer recorded
+ * (`installLocations`), then a dsh on PATH that is Desktop's launcher.
+ */
+export function resolveDesktopCli(platform, spec = harness("dsh-desktop"), { installLocations = [] } = {}) {
+  if (!spec.os.includes(platform.os)) return null;
+  const runnable = (file) => (platform.isWindows ? platform.probe.isFile(file) : platform.probe.isExecutable(file));
+  const fromEnv = spec.cli.env ? platform.getEnv(spec.cli.env) : "";
+  const registered = platform.isWindows
+    ? installLocations.map((dir) => platform.path.join(dir, ...WIN_DESKTOP_CLI_IN_INSTALL))
+    : [];
+  for (const candidate of [fromEnv, ...platform.expandLocations(spec.cli.known || {}), ...registered]) {
+    if (candidate && runnable(candidate)) return candidate;
+  }
+  const onPath = platform.which("dsh");
+  return onPath && isDesktopLauncher(platform, onPath) ? onPath : null;
+}
+
+/**
+ * Which Win32_Process command lines are Desktop's main process: Electron's
+ * helpers carry `--type=`, its Host `--expose-internals`, and the bundled
+ * dsh command starts the same exe on a script under resources\runtime\cli.
+ */
+export function desktopMainRunning(commandLines) {
+  return String(commandLines).split(/\r?\n/u).map((line) => line.trim()).filter(Boolean)
+    .some((line) => !line.includes("--type=") && !line.includes("--expose-internals") && !/[\\/]resources[\\/]runtime[\\/]cli[\\/]/iu.test(line));
+}
+
+/**
+ * The dev-mode tarball name's fingerprint: sha256 over the sorted file list
+ * then the files' bytes, first 12 hex (install.sh:1559-1571). Skips the
+ * top-level node_modules and every *.tgz, as `find` does there; names use `/`
+ * on every OS so the fingerprint does not depend on it.
+ */
+export function sourceFingerprint(dir, { fsImpl = fs, join = (a, b) => `${a}/${b}` } = {}) {
+  const files = [];
+  const walk = (abs, rel) => {
+    for (const entry of fsImpl.readdirSync(abs, { withFileTypes: true })) {
+      const childRel = `${rel}/${entry.name}`;
+      const childAbs = join(abs, entry.name);
+      if (entry.isDirectory()) {
+        if (childRel !== "./node_modules") walk(childAbs, childRel);
+      } else if (entry.isFile() && !entry.name.endsWith(".tgz")) {
+        files.push({ rel: childRel, abs: childAbs });
+      }
+    }
+  };
+  walk(dir, ".");
+  files.sort((a, b) => Buffer.compare(Buffer.from(a.rel), Buffer.from(b.rel)));
+  const hash = createHash("sha256");
+  for (const file of files) hash.update(`${file.rel}\n`);
+  for (const file of files) hash.update(fsImpl.readFileSync(file.abs));
+  return hash.digest("hex").slice(0, 12);
+}
+
+/** The InstallLocation values in the powershell output, one per line. */
+export function parseInstallLocations(stdout) {
+  return String(stdout).replace(/^\uFEFF/u, "").split(/\r?\n/u)
+    .map((line) => line.trim().replace(/^"(.*)"$/u, "$1")).filter(Boolean);
+}
+
+/** A PowerShell single-quoted literal (the renderer's own quoting). */
+export const psLiteral = powershellArg;
+
+/** How to quit Desktop on this OS, as a fragment for en and zh sentences. */
+function quitHow(ctx) {
+  return ctx.platform.isWindows
+    ? { en: "from its tray icon", zh: "从托盘图标" }
+    : { en: "with ⌘Q", zh: "用 ⌘Q " };
+}
+
+/**
+ * A command line the user can paste. PowerShell needs `&` before a quoted
+ * program, and a single-quoted literal keeps a `$`, a backtick or an
+ * apostrophe in a user name from being read as syntax.
+ */
+function runQuoted(ctx, file, args) {
+  return ctx.platform.isWindows ? `& ${psLiteral(file)} ${args}` : `"${file}" ${args}`;
+}
+
+/** What `plugin add` was given, as the user would paste it: a win32 tarball path is quoted. */
+function pasteSpec(ctx, spec) {
+  return ctx.platform.isWindows && spec !== `${DSH_PACKAGE}@latest` ? psLiteral(spec) : spec;
+}
+
+/**
+ * The npm dsh as the user types it. On win32 that is the found file's name
+ * (`dsh.cmd`), so PowerShell does not pick npm's dsh.ps1, which the execution
+ * policy may block (host-dsh.md §4.3).
+ */
+function npmDshTyped(ctx) {
+  const found = ctx.platform.isWindows ? npmDshPath(ctx.platform) : null;
+  return found ? ctx.platform.path.basename(found) : "dsh";
+}
+
+// ---------------------------------------------------------------------------
+// Steps
+// ---------------------------------------------------------------------------
+
+const ok = (result) => result.status === 0;
+
+function dshHome(ctx, sel) {
+  return sel.paths.home || ctx.platform.path.join(ctx.platform.home, ".dsh");
+}
+
+/** --dsh-profile, else the profile of the dsh session this runs in, else web (install.sh:1413-1418). */
+export function dshProfile(ctx) {
+  if (ctx.state.dshProfile) return ctx.state.dshProfile;
+  if (ctx.options.dshProfile) return ctx.options.dshProfile;
+  const session = ctx.platform.getEnv("DSH_SHELL") === "1" ? ctx.platform.getEnv("DSH_PROFILE") : "";
+  return session || DEFAULT_PROFILE;
+}
+
+function desktopCli(ctx, sel) {
+  if (ctx.state.dshDesktopCli === undefined) {
+    ctx.state.dshDesktopCli = resolveDesktopCli(ctx.platform, sel.spec, { installLocations: ctx.state.dshInstallLocations || [] });
+  }
+  return ctx.state.dshDesktopCli;
+}
+
+/** win32: the InstallLocation values under HKCU's uninstall keys (read-only). */
+async function readInstallLocations(ctx) {
+  if (!ctx.platform.isWindows || !ctx.hasCli("powershell")) return [];
+  const result = await ctx.runCli("powershell", ["-NoProfile", "-NonInteractive", "-Command", WIN_INSTALL_LOCATIONS_QUERY], { readOnly: true });
+  return ok(result) ? parseInstallLocations(result.stdout) : [];
+}
+
+function desktopManifest(ctx, sel) {
+  return ctx.platform.path.join(dshHome(ctx, sel), "profiles", DESKTOP_PROFILE, "package.json");
+}
+
+/** The command that runs the npm dsh: its name on POSIX (as install.sh), the found file on win32. */
+function npmDshCommand(ctx) {
+  return ctx.platform.isWindows ? npmDshPath(ctx.platform) : "dsh";
+}
+
+/** sync_shared_runtime (install.sh:3550-3557): regenerate the shared copies in a checkout. */
+async function syncSharedRuntime(ctx, bundleRoot) {
+  const { path, probe, execPath } = ctx.platform;
+  const shared = path.join(bundleRoot, "memory-plugin-shared");
+  if (!probe.isDirectory(shared)) return true;
+  const repo = path.resolve(shared, "..", "..");
+  const script = path.join(shared, "sync.mjs");
+  if (!probe.isFile(script) || !probe.isDirectory(path.join(repo, "examples", "memory-plugin-shared"))) return true;
+  return ok(await ctx.runCli(execPath, [script]));
+}
+
+/** dsh_pack_local (install.sh:1573-1599): the checkout packed under a content-named path, or null. */
+async function packLocal(ctx, dir, bundleRoot) {
+  const { path, probe } = ctx.platform;
+  if (!ctx.hasCli("npm")) {
+    ctx.warn(ctx.t("npm not found; installing the published dsh package instead of the local checkout.", "未找到 npm，将安装已发布的 dsh 包而非本地 checkout。"));
+    return null;
+  }
+  if (!(await syncSharedRuntime(ctx, bundleRoot))) return null;
+  let fingerprint;
+  try {
+    fingerprint = sourceFingerprint(dir, { join: (a, b) => path.join(a, b) });
+  } catch {
+    ctx.warn(ctx.t("no sha256 tool found; installing the published dsh package instead of the local checkout.", "未找到 sha256 工具，将安装已发布的 dsh 包而非本地 checkout。"));
+    return null;
+  }
+  const dest = path.join(ctx.paths.ovHome, "dsh-memory-plugin");
+  const target = path.join(dest, fingerprint, TARBALL);
+  if (probe.isFile(target)) return target;
+  ctx.remove(dest);
+  ctx.mkdir(path.join(dest, fingerprint));
+  const packed = await ctx.runCli("npm", ["pack", "--pack-destination", path.join(dest, fingerprint)], { cwd: dir });
+  const name = String(packed.stdout || "").trimEnd().split("\n").at(-1)?.trim() || "";
+  if (!name || !probe.isFile(path.join(dest, fingerprint, name))) {
+    ctx.warn(ctx.t("npm pack failed for the local dsh checkout; installing the published package instead.", "本地 dsh checkout 打包失败，将改装已发布的包。"));
+    return null;
+  }
+  ctx.swapDir(path.join(dest, fingerprint, name), target);
+  return target;
+}
+
+/** dsh_select_spec (install.sh:1422-1446): what `plugin add` installs, and where it came from. */
+async function selectSpec(ctx, command, profile) {
+  let spec = `${DSH_PACKAGE}@latest`;
+  let origin = "npm";
+  if (ctx.state.sourceMode === "dev") {
+    const bundleRoot = await ctx.bundle.ensure();
+    const local = ctx.platform.path.join(bundleRoot, "dsh-memory-plugin");
+    if (ctx.platform.probe.isDirectory(local)) {
+      const packed = await packLocal(ctx, local, bundleRoot);
+      if (packed) {
+        spec = packed;
+        origin = local;
+        // pnpm treats an already-satisfied version as a no-op, so a dev re-install drops the package first.
+        await ctx.runCli(command, ["plugin", "--profile", profile, "rm", DSH_PACKAGE]);
+      }
+    }
+  }
+  return { spec, origin };
+}
+
+async function desktopRunning(ctx) {
+  if (ctx.platform.isWindows) {
+    if (!ctx.hasCli("powershell")) return false;
+    const result = await ctx.runCli("powershell", ["-NoProfile", "-NonInteractive", "-Command", WIN_DESKTOP_QUERY], { readOnly: true });
+    return ok(result) && desktopMainRunning(result.stdout);
+  }
+  if (ctx.hasCli("pgrep")) {
+    const uid = typeof process.getuid === "function" ? String(process.getuid()) : "0";
+    return ok(await ctx.runCli("pgrep", ["-u", uid, "-f", MAC_DESKTOP_PROCESS], { readOnly: true }));
+  }
+  if (ctx.hasCli("osascript")) {
+    const result = await ctx.runCli("osascript", ["-e", 'application "DeepSeek Harness" is running'], { readOnly: true });
+    return String(result.stdout).trim() === "true";
+  }
+  return false;
+}
+
+const sleep = (ctx, ms) => (typeof ctx.sleep === "function" ? ctx.sleep(ms) : new Promise((resolve) => setTimeout(resolve, ms)));
+
+/** dsh_desktop_quit_first (install.sh:1486-1505): true when Desktop is not running (any more). */
+async function desktopQuitFirst(ctx, sel) {
+  if (!(await desktopRunning(ctx))) return true;
+  const how = quitHow(ctx);
+  if (!ctx.interactive || typeof ctx.ask !== "function") {
+    ctx.warn(ctx.t(
+      `DeepSeek Harness Desktop is running; installing anyway. Quit it ${how.en} (closing the window only hides it) and reopen it to load the plugin.`,
+      `DeepSeek Harness Desktop 正在运行，仍继续安装。请${how.zh}退出（关闭窗口只是隐藏）后重新打开，插件才会加载。`,
+    ));
+    return true;
+  }
+  ctx.warn(ctx.t("DeepSeek Harness Desktop is running. Closing its window only hides it.", "DeepSeek Harness Desktop 正在运行。关闭窗口只是隐藏它。"));
+  await ctx.ask(ctx.t(`Quit it ${how.en}, then press Enter: `, `请${how.zh}退出后按回车：`));
+  // Quitting first shuts its Host down, which may take it a few seconds.
+  const wait = sel.spec.quitWaitSeconds ?? 20;
+  for (let waited = 0; waited < wait && await desktopRunning(ctx); waited += 1) {
+    if (waited === 0) ctx.info(ctx.t("Waiting for DeepSeek Harness Desktop to exit...", "等待 DeepSeek Harness Desktop 退出…"));
+    await sleep(ctx, 1000);
+  }
+  if (!(await desktopRunning(ctx))) return true;
+  ctx.notDone(ctx.t("DeepSeek Harness Desktop is still running; it was not changed.", "DeepSeek Harness Desktop 仍在运行，未做修改。"));
+  return false;
+}
+
+function pluginsPageSteps(ctx) {
+  ctx.info(`${ctx.t("Install it from DeepSeek Harness Desktop instead: Plugins → Add plugin → enter", "也可以在 DeepSeek Harness Desktop 中安装：插件 → 添加插件 → 输入")} ${DSH_PACKAGE} → ${ctx.t("Install, then turn it on if its switch is off", "安装，开关未打开时再打开")}`);
+}
+
+async function installNpmDsh(ctx) {
+  if (!npmDshPath(ctx.platform)) {
+    if (ctx.platform.which("dsh")) {
+      ctx.notDone(ctx.t(
+        "The dsh on PATH is the one inside DeepSeek Harness Desktop, not the npm dsh CLI; skipping DeepSeek Harness install (use --harness dsh-desktop for Desktop).",
+        "PATH 中的 dsh 是 DeepSeek Harness Desktop 自带的，不是 npm 安装的 dsh CLI，跳过 DeepSeek Harness 安装（Desktop 请用 --harness dsh-desktop）。",
+      ));
+    } else {
+      ctx.notDone(ctx.t("dsh CLI not found; skipping DeepSeek Harness install.", "未找到 dsh 命令，跳过 DeepSeek Harness 安装。"));
+    }
+    return { status: "skipped" };
+  }
+  const profile = dshProfile(ctx);
+  const command = npmDshCommand(ctx);
+  const { spec, origin } = await selectSpec(ctx, command, profile);
+  if (ok(await ctx.runCli(command, ["plugin", "--profile", profile, "add", spec]))) {
+    ctx.info(`${ctx.t("DeepSeek Harness bundle installed into profile:", "DeepSeek Harness 插件已安装到 profile：")} ${profile} (${ctx.t("source", "来源")}: ${origin})`);
+  } else {
+    ctx.notDone(`${ctx.t("dsh plugin add failed; run it manually:", "dsh plugin add 失败；请手动执行：")} ${npmDshTyped(ctx)} plugin --profile ${profile} add ${pasteSpec(ctx, spec)}`);
+  }
+  return { status: "done" };
+}
+
+async function installDesktop(ctx, sel) {
+  const cli = desktopCli(ctx, sel);
+  const how = quitHow(ctx);
+  if (!cli) {
+    const app = ctx.platform.isWindows ? "DeepSeek Harness" : "DeepSeek Harness.app";
+    ctx.notDone(ctx.t(
+      `The dsh command inside ${app} was not found (set OPENVIKING_DSH_DESKTOP_CLI to it).`,
+      `未找到 ${app} 中的 dsh 命令（可用 OPENVIKING_DSH_DESKTOP_CLI 指定）。`,
+    ));
+    pluginsPageSteps(ctx);
+    return { status: "skipped" };
+  }
+  if (!ctx.platform.probe.isFile(desktopManifest(ctx, sel))) {
+    ctx.notDone(`${ctx.t(
+      `DeepSeek Harness Desktop has not set up its profile yet: open it once, quit it ${how.en} and re-run this installer.`,
+      `DeepSeek Harness Desktop 尚未初始化其 profile：请先打开一次，${how.zh}退出后重新运行本安装脚本。`,
+    )} (${ctx.t("not found:", "未找到：")} ${ctx.platform.shortPath(desktopManifest(ctx, sel))})`);
+    pluginsPageSteps(ctx);
+    return { status: "skipped" };
+  }
+  if (!(await desktopQuitFirst(ctx, sel))) {
+    pluginsPageSteps(ctx);
+    return { status: "skipped" };
+  }
+  const { spec, origin } = await selectSpec(ctx, cli, DESKTOP_PROFILE);
+  const result = await ctx.runCli(cli, ["plugin", "--profile", DESKTOP_PROFILE, "add", spec]);
+  if (ok(result)) {
+    ctx.state.dshDesktopInstalled = true;
+    ctx.info(`${ctx.t("DeepSeek Harness Desktop bundle installed", "DeepSeek Harness Desktop 插件已安装")} (${ctx.t("source", "来源")}: ${origin})`);
+    ctx.info(ctx.t("Reopen DeepSeek Harness Desktop to load it.", "重新打开 DeepSeek Harness Desktop 后生效。"));
+    return { status: "done" };
+  }
+  ctx.warn(ctx.t("dsh plugin add failed for DeepSeek Harness Desktop:", "DeepSeek Harness Desktop 的 dsh plugin add 失败："));
+  const output = `${result.stdout || ""}${result.stderr || ""}`.trimEnd().split("\n").slice(-5).filter(Boolean);
+  if (output.length) ctx.warn(`\n${output.map((line) => `      ${line}`).join("\n")}`);
+  ctx.notDone(`${ctx.t("With Desktop quit, run it manually:", "退出 Desktop 后手动执行：")} ${runQuoted(ctx, cli, `plugin --profile ${DESKTOP_PROFILE} add ${pasteSpec(ctx, spec)}`)}`);
+  pluginsPageSteps(ctx);
+  return { status: "failed" };
+}
+
+export default {
+  ids: ["dsh", "dsh-desktop"],
+
+  /** install.sh's detection (:633-634): the first dsh on PATH for the CLI; Desktop's launcher or profile for Desktop. */
+  detect(platform, spec, options) {
+    if (spec.id === "dsh") {
+      const found = npmDshPath(platform);
+      return { detected: Boolean(found), via: found };
+    }
+    const base = detectHarness(platform, spec, options);
+    if (base.detected) return base;
+    const onPath = platform.which("dsh");
+    return onPath && isDesktopLauncher(platform, onPath) ? { detected: true, via: onPath } : base;
+  },
+
+  /** Desktop's command is settled before the Review (install.sh:1409-1411). */
+  async prepare(ctx, sel) {
+    if (sel.id !== "dsh-desktop") return;
+    // The registry is read only when the override and the default location miss.
+    if (ctx.platform.isWindows && !resolveDesktopCli(ctx.platform, sel.spec)) {
+      ctx.state.dshInstallLocations = await readInstallLocations(ctx);
+    }
+    desktopCli(ctx, sel);
+  },
+
+  plan(ctx, sel) {
+    if (sel.id === "dsh") {
+      if (npmDshPath(ctx.platform)) {
+        ctx.plan({ harness: "dsh", label: sel.label, commands: [`dsh plugin --profile ${dshProfile(ctx)} add ${DSH_PACKAGE}@latest`] });
+      }
+      return;
+    }
+    const cli = desktopCli(ctx, sel);
+    const line = cli && ctx.platform.probe.isFile(desktopManifest(ctx, sel))
+      ? `${runQuoted(ctx, ctx.platform.shortPath(cli), `plugin --profile ${DESKTOP_PROFILE} add ${DSH_PACKAGE}@latest`)} (${ctx.t("DeepSeek Harness Desktop, which must be quit", "DeepSeek Harness Desktop，需先退出")})`
+      : `DeepSeek Harness Desktop: ${ctx.t("nothing; the steps for its Plugins page are printed", "不修改；改为给出其“插件”页的安装步骤")}`;
+    ctx.plan({ harness: "dsh-desktop", label: sel.label, commands: [line] });
+  },
+
+  install(ctx, sel) {
+    return sel.id === "dsh" ? installNpmDsh(ctx) : installDesktop(ctx, sel);
+  },
+
+  /** dsh keeps its plugins in its own profile; next steps print the `plugin rm`. */
+  async uninstall() {
+    return { status: "skipped" };
+  },
+
+  async validate(ctx, sel) {
+    const problems = [];
+    const problem = (message) => { ctx.warn(message); problems.push(message); };
+    if (sel.id === "dsh") {
+      if (!npmDshPath(ctx.platform)) return { level: "ok", agentFatal: false, problems };
+      const profile = dshProfile(ctx);
+      const command = npmDshCommand(ctx);
+      const listed = await ctx.runCli(command, ["plugin", "--profile", profile, "ls"], { readOnly: true });
+      if (String(listed.stdout).includes(DSH_PACKAGE)) ctx.info(`dsh: ${DSH_PACKAGE} ${ctx.t("installed in profile", "已安装到 profile")} ${profile}`);
+      else problem(`dsh: ${DSH_PACKAGE} ${ctx.t("not found in profile", "未在 profile 中找到")} ${profile}`);
+      const dumped = await ctx.runCli(command, ["--profile", profile, "--dump-config"], { readOnly: true });
+      if (String(dumped.stdout).includes(RUNTIME_MARKER)) ctx.info(`dsh: ${ctx.t("plugin composed into the profile", "插件已合入 profile")}`);
+      else problem(`dsh: ${ctx.t("plugin not present in the composed profile", "合成后的 profile 中没有该插件")}`);
+    } else if (ctx.state.dshDesktopInstalled) {
+      const cli = desktopCli(ctx, sel);
+      const listed = await ctx.runCli(cli, ["plugin", "--profile", DESKTOP_PROFILE, "ls"], { readOnly: true });
+      if (String(listed.stdout).includes(DSH_PACKAGE)) ctx.info(`dsh-desktop: ${DSH_PACKAGE} ${ctx.t("installed in DeepSeek Harness Desktop", "已安装到 DeepSeek Harness Desktop")}`);
+      else problem(`dsh-desktop: ${DSH_PACKAGE} ${ctx.t("not found in DeepSeek Harness Desktop", "未在 DeepSeek Harness Desktop 中找到")}`);
+      // No dsh boots Desktop's profile; Desktop loads the bundles its manifest lists.
+      let bundles = [];
+      try { bundles = JSON.parse(ctx.readText(desktopManifest(ctx, sel)) ?? "").dsh?.profile?.bundles ?? []; } catch {}
+      if (bundles.includes(DSH_PACKAGE)) ctx.info(`dsh-desktop: ${ctx.t("plugin enabled in the Desktop profile", "插件已在 Desktop profile 中启用")}`);
+      else problem(`dsh-desktop: ${ctx.t("plugin not enabled in the Desktop profile; enable it on the Plugins page", "Desktop profile 中未启用该插件；请在“插件”页启用")}`);
+    }
+    return { level: problems.length ? "warn" : "ok", agentFatal: false, problems };
+  },
+
+  nextSteps(ctx, sel) {
+    const rerun = ctx.t("re-run this installer", "重新运行本安装脚本");
+    if (sel.id === "dsh") {
+      if (!npmDshPath(ctx.platform)) return null;
+      const profile = dshProfile(ctx);
+      const doctor = ctx.platform.path.join(dshHome(ctx, sel), "profiles", profile, "node_modules", ...DSH_PACKAGE.split("/"), "scripts", "ov-memory-doctor.mjs");
+      return {
+        harness: "dsh",
+        title: "DeepSeek Harness",
+        next: ctx.t(`start a new dsh session: dsh --profile ${profile}`, `新开一个 dsh 会话：dsh --profile ${profile}`),
+        updates: rerun,
+        // PowerShell does not expand `~` in a native command's argument, so win32 prints the full path.
+        verify: ctx.platform.isWindows ? `node ${psLiteral(doctor)}` : `node ${ctx.platform.shortPath(doctor)}`,
+        uninstall: `${npmDshTyped(ctx)} plugin --profile ${profile} rm ${DSH_PACKAGE}`,
+      };
+    }
+    if (ctx.state.dshDesktopInstalled) {
+      const cli = desktopCli(ctx, sel);
+      const how = quitHow(ctx);
+      const rm = runQuoted(ctx, cli, `plugin --profile ${DESKTOP_PROFILE} rm ${DSH_PACKAGE}`);
+      return {
+        harness: "dsh-desktop",
+        title: "DeepSeek Harness Desktop",
+        next: ctx.t(
+          `quit DeepSeek Harness Desktop ${how.en} if it is open, reopen it and start a new conversation`,
+          `如 DeepSeek Harness Desktop 已打开，${how.zh}退出后重新打开，再新建对话`,
+        ),
+        updates: ctx.t("re-run this installer, or update it on the Plugins page", "重新运行本安装脚本，或在“插件”页更新"),
+        verify: runQuoted(ctx, cli, `plugin --profile ${DESKTOP_PROFILE} ls`),
+        uninstall: ctx.t(
+          `with Desktop quit, ${rm}; or Plugins page → ${DSH_PACKAGE} → Uninstall`,
+          `退出 Desktop 后运行 ${rm}；或在“插件”页 → ${DSH_PACKAGE} → 卸载`,
+        ),
+      };
+    }
+    return {
+      harness: "dsh-desktop",
+      title: "DeepSeek Harness Desktop",
+      next: ctx.t(
+        `open DeepSeek Harness Desktop: Plugins → Add plugin → enter ${DSH_PACKAGE} → Install, then turn it on if its switch is off`,
+        `打开 DeepSeek Harness Desktop：插件 → 添加插件 → 输入 ${DSH_PACKAGE} → 安装，开关未打开时再打开`,
+      ),
+      updates: ctx.t("on the Plugins page", "在“插件”页"),
+      verify: null,
+      uninstall: ctx.t(`Plugins page → ${DSH_PACKAGE} → Uninstall`, `“插件”页 → ${DSH_PACKAGE} → 卸载`),
+    };
+  },
+};

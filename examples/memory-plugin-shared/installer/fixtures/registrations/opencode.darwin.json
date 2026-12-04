@@ -1,0 +1,38 @@
+{
+  "host": "opencode",
+  "os": "darwin",
+  "inputs": {
+    "home": "/Users/Jane O'Doe 张三",
+    "ovHome": "/Users/Jane O'Doe 张三/.openviking",
+    "nodeBin": "/opt/homebrew/bin/node",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "~/.config/opencode/opencode.json": {
+      "mcp": {
+        "openviking": {
+          "type": "local",
+          "command": [
+            "node",
+            "/Users/Jane O'Doe 张三/.config/opencode/plugins/openviking/servers/mcp-proxy.mjs"
+          ],
+          "enabled": true,
+          "timeout": 15000
+        }
+      }
+    }
+  },
+  "registrations": [
+    {
+      "host": "opencode",
+      "client": "opencode",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "node",
+      "args": [
+        "/Users/Jane O'Doe 张三/.config/opencode/plugins/openviking/servers/mcp-proxy.mjs"
+      ]
+    }
+  ]
+}

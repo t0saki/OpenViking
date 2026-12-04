@@ -1,0 +1,199 @@
+{
+  "host": "zcode",
+  "os": "linux",
+  "inputs": {
+    "home": "/home/Jane O'Doe 张三",
+    "ovHome": "/home/Jane O'Doe 张三/.openviking",
+    "nodeBin": "/usr/bin/node",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "~/.zcode/hooks.json": {
+      "version": 1,
+      "hooks": {
+        "SessionStart": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='zcode' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs' session-start zcode # openviking-memory",
+                "timeout": 30
+              }
+            ]
+          }
+        ],
+        "UserPromptSubmit": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='zcode' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs' user-prompt-submit zcode # openviking-memory",
+                "timeout": 20
+              }
+            ]
+          }
+        ],
+        "PreToolUse": [
+          {
+            "matcher": "Read|Glob|Grep",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='zcode' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/zcode/scripts/uri-guard.mjs' zcode # openviking-memory",
+                "timeout": 5
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='zcode' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs' stop zcode # openviking-memory",
+                "timeout": 30
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "~/.zcode/mcp.json": {
+      "mcpServers": {
+        "openviking": {
+          "command": "/usr/bin/node",
+          "args": [
+            "/home/Jane O'Doe 张三/.openviking/agent-integrations/zcode/servers/mcp-proxy.mjs"
+          ],
+          "env": {
+            "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+            "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+            "OPENVIKING_HOOK_SOURCE": "zcode"
+          }
+        }
+      }
+    },
+    "~/.zcode/cli/config.json": {
+      "hooks": {
+        "enabled": true,
+        "events": {
+          "SessionStart": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='zcode' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs' session-start zcode # openviking-memory",
+                  "timeout": 30
+                }
+              ]
+            }
+          ],
+          "UserPromptSubmit": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='zcode' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs' user-prompt-submit zcode # openviking-memory",
+                  "timeout": 20
+                }
+              ]
+            }
+          ],
+          "PreToolUse": [
+            {
+              "matcher": "Read|Glob|Grep",
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='zcode' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/zcode/scripts/uri-guard.mjs' zcode # openviking-memory",
+                  "timeout": 5
+                }
+              ]
+            }
+          ],
+          "Stop": [
+            {
+              "hooks": [
+                {
+                  "type": "command",
+                  "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='zcode' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs' stop zcode # openviking-memory",
+                  "timeout": 30
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "mcp": {
+        "servers": {
+          "openviking": {
+            "command": "/usr/bin/node",
+            "args": [
+              "/home/Jane O'Doe 张三/.openviking/agent-integrations/zcode/servers/mcp-proxy.mjs"
+            ],
+            "env": {
+              "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+              "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+              "OPENVIKING_HOOK_SOURCE": "zcode"
+            }
+          }
+        }
+      }
+    }
+  },
+  "registrations": [
+    {
+      "host": "zcode",
+      "client": "zcode",
+      "role": "hook",
+      "event": "SessionStart",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='zcode' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs' session-start zcode # openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "zcode",
+      "client": "zcode",
+      "role": "hook",
+      "event": "UserPromptSubmit",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='zcode' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs' user-prompt-submit zcode # openviking-memory",
+      "timeoutMs": 20000
+    },
+    {
+      "host": "zcode",
+      "client": "zcode",
+      "role": "hook",
+      "event": "PreToolUse",
+      "matcher": "Read|Glob|Grep",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='zcode' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/zcode/scripts/uri-guard.mjs' zcode # openviking-memory",
+      "timeoutMs": 5000
+    },
+    {
+      "host": "zcode",
+      "client": "zcode",
+      "role": "hook",
+      "event": "Stop",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='zcode' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs' stop zcode # openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "zcode",
+      "client": "zcode",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "/usr/bin/node",
+      "args": [
+        "/home/Jane O'Doe 张三/.openviking/agent-integrations/zcode/servers/mcp-proxy.mjs"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "zcode"
+      }
+    }
+  ]
+}

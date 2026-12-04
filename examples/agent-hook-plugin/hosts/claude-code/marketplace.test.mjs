@@ -39,7 +39,8 @@ test(".mcp.json starts the shared stdio proxy as the claude-code host", () => {
 
 test("the tool hooks keep their matchers", () => {
   const { PreToolUse, PostToolUse } = hooks();
-  assert.equal(PreToolUse.find((e) => e.matcher === "Read|Glob|Grep|Edit|Write|Bash")?.hooks[0].command,
+  // PowerShell is Claude Code's shell tool on Windows; the guard covers it too.
+  assert.equal(PreToolUse.find((e) => e.matcher === "Read|Glob|Grep|Edit|Write|Bash|PowerShell")?.hooks[0].command,
     'node "${CLAUDE_PLUGIN_ROOT}/scripts/uri-guard.mjs" claude-code');
   assert.equal(PostToolUse.find((e) => e.matcher === "Read")?.hooks[0].command,
     'node "${CLAUDE_PLUGIN_ROOT}/hosts/claude-code/skill-experience.mjs"');

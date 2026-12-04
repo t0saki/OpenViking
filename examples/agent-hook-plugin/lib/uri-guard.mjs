@@ -2,6 +2,8 @@ import { readFileSync, realpathSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { decodeHookInput, stringifyHookJson } from "./hook-io.mjs";
+
 const DEFAULT_URI_KEYS = [
   "filePath",
   "file_path",
@@ -260,7 +262,7 @@ export function denyCursorPermission(reason) {
 
 function readHookInput() {
   try {
-    const raw = readFileSync(0, "utf8").trim();
+    const raw = decodeHookInput(readFileSync(0)).trim();
     return raw ? JSON.parse(raw) : {};
   } catch {
     return {};
@@ -287,5 +289,5 @@ function isEntrypoint(moduleUrl) {
 export function runUriGuardHook(moduleUrl, evaluate) {
   if (!isEntrypoint(moduleUrl)) return;
   const output = evaluate(readHookInput());
-  if (Object.keys(output).length > 0) process.stdout.write(`${JSON.stringify(output)}\n`);
+  if (Object.keys(output).length > 0) process.stdout.write(`${stringifyHookJson(output)}\n`);
 }
