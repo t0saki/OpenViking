@@ -133,7 +133,10 @@ jobs:
           }
           Add-Content -Path $env:GITHUB_PATH -Value $env:TRIPWIRE_DIR
 
+      # The last setup step: the test steps below run when it passed, each
+      # whatever an earlier test step did, so one run reports every suite.
       - name: Git Bash is out of reach
+        id: ready
         run: |
           $found = Get-Command bash, sh -All -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source
           $found
@@ -143,6 +146,7 @@ jobs:
           if ((Get-Command bash).Source -notlike "$env:TRIPWIRE_DIR\*") { throw 'the tripwire is not first on PATH' }
 
       - name: Unit tests
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: |
           $patterns = @(
             'examples/*/scripts/*.test.mjs',
@@ -171,12 +175,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Launcher under Windows PowerShell 5.1 and PowerShell 7
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test examples/memory-plugin-shared/installer/launcher.test.mjs
 
       - name: Hook registrations replayed the way each host runs them
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test examples/memory-plugin-shared/installer/registrations-replay.test.mjs
 
       - name: Detached writer survives the hook process and a job object
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test examples/memory-plugin-shared/detached-writer-survival.test.mjs
 
       - name: Nothing called bash

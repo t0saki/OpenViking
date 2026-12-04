@@ -18,7 +18,8 @@
  *   READY                                            written last
  *
  * CLI: `node testing/staged-bundle.mjs` stages (or finds) the bundle and prints
- * its directory. CI runs it once before the tests. Needs bash (POSIX only).
+ * its directory. CI runs it once before the tests. Needs bash (Git Bash on
+ * Windows).
  */
 
 import { spawnSync } from "node:child_process";
@@ -183,6 +184,12 @@ function run(command, args, options) {
   return result;
 }
 
+// A Windows path as Git Bash's tools take it. GNU tar unquotes escape
+// sequences in its arguments, so the `\a` of `D:\a\_temp` reaches it as a BEL
+// character and `tar -C` names a directory that does not exist; forward
+// slashes mean the same path to every MSYS tool and to Windows.
+const bashPath = (abs) => (process.platform === "win32" ? abs.split(path.sep).join("/") : abs);
+
 function build(dir) {
   const generated = generatedDirs();
   const src = path.join(dir, "src");
@@ -199,7 +206,7 @@ function build(dir) {
   }
   // The staged copies start empty, so sync.mjs builds every one of them from
   // the sources rather than trusting whatever the checkout had generated.
-  run("bash", [path.join(src, STAGE_SCRIPTS[0]), path.join(dir, "memory-plugin-marketplace")], { cwd: src });
+  run("bash", [bashPath(path.join(src, STAGE_SCRIPTS[0])), bashPath(path.join(dir, "memory-plugin-marketplace"))], { cwd: src });
 
   const latest = path.join(dir, "tos", "releases", "latest");
   mkdirSync(latest, { recursive: true });
