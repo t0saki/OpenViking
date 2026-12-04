@@ -13,16 +13,17 @@
  *
  * Behaviour reproduced: install.sh:2766-2903 (assemble, skills),
  * 2903-3040 (uninstall), 3060-3110 (Cursor), 3616-3649 (validate_hook_host),
- * 4062 (plan), 4220-4239 (next steps). Windows: host-cursor.md.
+ * 4062 (plan), 4220-4239 (next steps).
  */
 
 import * as hostJsonConfig from "../../lib/install/host-json-config.mjs";
-import { isDoubleQuoteSafe, powershellArg } from "../../lib/install/registrations.mjs";
 import { runRegistration } from "../host-shell.mjs";
-import { DEFAULT_INSTALL_SITE, DEFAULT_MARKETPLACE_NAME, HOST_SKILLS, PLUGIN_NAME, harness } from "../catalog.mjs";
+import { DEFAULT_MARKETPLACE_NAME, HOST_SKILLS, PLUGIN_NAME, harness } from "../catalog.mjs";
 import { WriteBeforeConfirmError } from "../context.mjs";
 import { InstallerExit } from "../errors.mjs";
 import { installHostSkills, skillsPredateOwnership, uninstallHostSkills } from "../steps/agent-integration.mjs";
+import { uninstallCommand as marketplaceUninstallCommand } from "../steps/marketplace-host.mjs";
+import { nodeCommand } from "../self-copy.mjs";
 
 /**
  * Seams a test may replace. `assemble` is the shared copy of the hook plugin into
@@ -49,46 +50,20 @@ export function pluginId(platform) {
   return `${PLUGIN_NAME}@${platform.getEnv("OPENVIKING_MARKETPLACE_NAME") || DEFAULT_MARKETPLACE_NAME}`;
 }
 
-/**
- * A path as a command the user can paste. POSIX: `~`-shortened, as
- * install.sh's short_path. win32: the user is in PowerShell, which does not
- * expand `~` in a native command's argument, so a path under the profile is
- * written as "$env:USERPROFILE\..." (also keeps a name with a space, an
- * apostrophe or CJK out of the text); any other path is a single-quoted
- * literal, where only a quote needs escaping.
- */
-export function commandPath(platform, file) {
-  if (!platform.isWindows) return platform.shortPath(file);
-  const short = platform.shortPath(file);
-  if (short === "~") return '"$env:USERPROFILE"';
-  const rest = short.startsWith("~\\") ? short.slice(2) : null;
-  if (rest !== null && isDoubleQuoteSafe(rest)) return `"$env:USERPROFILE\\${rest}"`;
-  return powershellArg(file);
-}
+export { commandPath } from "../self-copy.mjs";
 
 /**
- * The command that removes one harness, as the next-steps block prints it.
- * install.mjs may set `ctx.state.installCommand`; otherwise POSIX gets
- * install.sh's INSTALL_COMMAND (install.sh:121-123) and win32 the engine copy
- * kept for offline uninstall (contracts.md §10).
+ * The command that removes one harness, as the next-steps block prints it:
+ * the run's install command (install.sh:121-123; on win32 the engine copy
+ * kept for offline uninstall) and `--uninstall --yes --harness <id>`.
  */
 export function uninstallCommand(ctx, id) {
-  let base = ctx.state?.installCommand;
-  if (!base && ctx.platform.isWindows) {
-    const entry = ctx.platform.path.join(ctx.paths.engineCopy, "memory-plugin-shared", "installer", "install.mjs");
-    base = `node ${commandPath(ctx.platform, entry)}`;
-  } else if (!base) {
-    // ${INSTALL_SITE%/}: one trailing slash dropped.
-    const site = (ctx.platform.getEnv("OPENVIKING_INSTALL_SITE") || DEFAULT_INSTALL_SITE).replace(/\/$/u, "");
-    base = `curl -fsSL ${site}/install | bash -s --`;
-  }
-  return `${base} --uninstall --yes --harness ${id}`;
+  return marketplaceUninstallCommand(ctx, id);
 }
 
 /** The `Verify:` line: the integration's own doctor (install.sh:4224-4238). */
 export function doctorCommand(ctx, client) {
-  const doctor = ctx.platform.path.join(ctx.paths.integration(client), "scripts", "ov-memory-doctor.mjs");
-  return `node ${commandPath(ctx.platform, doctor)}`;
+  return nodeCommand(ctx.platform, ctx.platform.path.join(ctx.paths.integration(client), "scripts", "ov-memory-doctor.mjs"));
 }
 
 /** The paths a host step changes, then each skill it installs (install.sh:3970-3975). */
@@ -105,7 +80,7 @@ function integrationVersion(ctx, root, kind) {
   }
 }
 
-/** Arguments every renderer call takes (contracts.md §6): the target OS and the homes it may shorten to. */
+/** Arguments every renderer call takes: the target OS and the homes it may shorten to. */
 function rendererTarget(ctx) {
   return { os: ctx.platform.os, home: ctx.platform.home, ovHome: ctx.paths.ovHome };
 }
@@ -247,7 +222,7 @@ export function createConfigHost(def) {
       const { hooks, mcp } = def.configFiles(ctx, sel);
       const hooksText = safeRead(ctx, hooks);
       const mcpText = safeRead(ctx, mcp);
-      // The Windows PowerShell literal carries no env prefix (build-spec §4);
+      // The Windows PowerShell literal carries no env prefix;
       // the path marker is how ownsHook and the doctor recognise it there.
       const marker = `agent-integrations/${id}/scripts/hook.mjs`;
       const owned = hooksText.includes("OPENVIKING_INTEGRATION_ID") || (isWindows && hooksText.includes(marker));

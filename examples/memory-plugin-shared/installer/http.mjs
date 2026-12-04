@@ -8,7 +8,7 @@
  * is set and this Node supports it
  * (https://nodejs.org/api/cli.html#node_use_env_proxy1); otherwise the
  * request goes through curl, which honours those variables and ships with
- * Windows 10+ as %SystemRoot%\System32\curl.exe (build-spec §2.6).
+ * Windows 10+ as %SystemRoot%\System32\curl.exe.
  * Secrets (the API key header) never go on a command line: curl reads its
  * headers from stdin (`-K -`), as install.sh does (install.sh:1851-1871).
  */

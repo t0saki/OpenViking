@@ -40,6 +40,8 @@ test("win32 compares a local marketplace as Windows paths; URLs stay exact", () 
   const dir = `${WIN_HOME}\\.openviking\\memory-plugin-marketplace`;
   assert.equal(sameSource(win, `\\\\?\\${dir.toUpperCase()}`, dir), true);
   assert.equal(sameSource(win, dir.replace(/\\/gu, "/"), dir), true);
+  const share = "\\\\srv\\home\\.openviking\\memory-plugin-marketplace";
+  assert.equal(sameSource(win, `\\\\?\\UNC\\${share.slice(2)}`, share), true);
   assert.equal(sameSource(win, "https://A/m.json", "https://a/m.json"), false);
   assert.equal(sameSource(linux, "/a/B", "/a/b"), false);
 });
@@ -70,7 +72,8 @@ test("status line ownership: POSIX is install.sh is_own_statusline exactly; win3
     assert.equal(isOwnStatusline("ccstatusline", { windows }), false);
     assert.equal(isOwnStatusline("", { windows }), false);
     assert.equal(isOwnStatusline(undefined, { windows }), false);
-    // Today's POSIX command is caught by the exact comparison before this check, as in install.sh.
+    // Today's POSIX command is caught by the exact comparison before this check, as in install.sh
+    // (on win32 chooseStatusline compares it too; see the no-tty test below).
     assert.equal(isOwnStatusline(posixStatuslineCommand(ID), { windows }), false);
   }
   assert.equal(isOwnStatusline(launcher, { windows: false }), false, "install.sh does not know the launcher");
@@ -186,8 +189,18 @@ test("win32: claude.exe from the native installer location, launcher in the plan
     host: "claude", client: "claude-code", role: "statusline", event: "", form: "claude-shell",
     command: "node \"C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/claude-code/statusline-launch.mjs\"",
   }]);
+  // claude.exe is off PATH, so the uninstall line calls it by path.
   const next = await claude.nextSteps(ctx, sel);
-  assert.equal(next.uninstall, `claude plugin uninstall ${ID}; claude plugin marketplace remove openviking`);
+  const quoted = "& 'C:\\Users\\Jane O''Doe 张三\\.local\\bin\\claude.exe'";
+  assert.equal(next.uninstall, `${quoted} plugin uninstall ${ID}; ${quoted} plugin marketplace remove openviking`);
+});
+
+test("win32: a Claude-format CLI given as a path with a space is called with & and single quotes", async () => {
+  const exe = "C:\\Program Files\\Acme\\x.exe";
+  const { ctx } = win32Ctx({ files: [exe] });
+  const next = await claude.nextSteps(ctx, selection(ctx.platform, "claude", { bin: exe }));
+  const quoted = "& 'C:\\Program Files\\Acme\\x.exe'";
+  assert.equal(next.uninstall, `${quoted} plugin uninstall ${ID}; ${quoted} plugin marketplace remove openviking`);
 });
 
 test("win32: an OpenViking home with $ in it skips the status line instead of writing a broken one", async () => {
@@ -217,7 +230,7 @@ test("no tty: an existing foreign status line is left alone; ours from an older 
 });
 
 // ---------------------------------------------------------------------------
-// win32 decisions against host-claude-code.md, with injected win32 platforms.
+// win32 decisions, with injected win32 platforms.
 
 const JANE = "C:\\Users\\Jane Doe";
 const CJK = "C:\\Users\\张三";
@@ -250,7 +263,7 @@ function memoryFiles(seed = {}) {
 }
 
 function claudeWin({ home = JANE, seed = {}, env = {}, options = {}, version = "2.1.336 (Claude Code)", where = "native", confirmed = false } = {}) {
-  // host-claude-code.md §1: the native installer's claude.exe, or npm's claude.cmd under %APPDATA%\npm.
+  // The native installer's claude.exe (https://code.claude.com/docs/en/setup), or npm's claude.cmd under %APPDATA%\npm.
   const exe = where === "native" ? `${home}\\.local\\bin\\claude.exe` : `${home}\\AppData\\Roaming\\npm\\claude.cmd`;
   const mem = memoryFiles(seed);
   const { ctx, calls, out, platform } = win32Ctx({
@@ -298,7 +311,9 @@ for (const home of [JANE, CJK]) {
     assert.ok(argvs.includes(`plugin marketplace add ${CLAUDE_URL}`));
     assert.ok(argvs.includes(`plugin enable ${ID}`));
     const next = await claude.nextSteps(ctx, sel);
-    assert.equal(next.uninstall, `claude plugin uninstall ${ID}; claude plugin marketplace remove openviking`, "PowerShell 5.1 has no &&");
+    // .local\bin is not on PATH here, so the line calls claude.exe by path; PowerShell 5.1 has no &&.
+    const quoted = `& '${exe.replaceAll("'", "''")}'`;
+    assert.equal(next.uninstall, `${quoted} plugin uninstall ${ID}; ${quoted} plugin marketplace remove openviking`);
     assert.match(next.updates, /^automatic/u);
   });
 }
@@ -332,6 +347,8 @@ test("win32: npm's claude.cmd is found on PATH and never run through a .ps1 or a
     assert.equal(call.options.shell, false);
     assert.ok(!/\.ps1$/iu.test(call.command));
   }
+  // On PATH: the uninstall line keeps the plain name.
+  assert.equal((await claude.nextSteps(ctx, sel)).uninstall, `claude plugin uninstall ${ID}; claude plugin marketplace remove openviking`);
 });
 
 test("win32: no tty, the status line already ours: the command is kept and the launcher refreshed", async () => {
@@ -360,6 +377,13 @@ test("win32: no tty, our launcher at an earlier OpenViking home is repointed; a 
   await claude.prepare(second.ctx, second.sel);
   assert.equal(second.ctx.state.claudeStatusline.write, false);
   assert.equal(second.out.join(""), "");
+});
+
+test("win32: no tty, the POSIX node -e status line is ours and moves to the launcher", async () => {
+  const settingsFile = `${CJK}\\.claude\\settings.json`;
+  const { ctx, sel } = claudeWin({ home: CJK, seed: { [settingsFile]: JSON.stringify({ statusLine: { command: posixStatuslineCommand(ID) } }) } });
+  await claude.prepare(ctx, sel);
+  assert.equal(ctx.state.claudeStatusline.write, true);
 });
 
 test("win32: an OpenViking home the status line cannot quote is reported only when the status line was asked for", async () => {

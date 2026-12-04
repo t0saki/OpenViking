@@ -1,6 +1,6 @@
 /**
  * Install step for Antigravity (the app and the agy CLI).
- * Behaviour to reproduce: host-antigravity.md; install.sh:3165-3263 (install,
+ * Behaviour to reproduce: install.sh:3165-3263 (install,
  * a lifted Node heredoc), :3013-3032 (uninstall), :3730-3764 (validate),
  * :4233-4236 (next steps). Interface: ./index.mjs HostModule.
  *
@@ -11,7 +11,7 @@
  *
  * POSIX keeps install.sh's hook literal (env prefix, single-quoted absolute
  * paths). Windows runs each hook through cmd.exe with the plugin directory as
- * cwd (host-antigravity.md §2, CL:2225, build-plugins.md), so the literal is
+ * cwd (https://antigravity.google/docs/build-plugins.md), so the literal is
  * `node ./scripts/hook.mjs <event> antigravity`: no quotes, no paths, no env
  * prefix. ./scripts/hook.mjs is a small launcher in the plugin directory that
  * sets the integration identity and imports the installed runtime by file URL.
@@ -22,6 +22,7 @@ import { ownsHook } from "../../lib/install/host-json-config.mjs";
 import { antigravityLauncher, renderAntigravityPlugin as renderPluginFiles } from "../../lib/install/registrations.mjs";
 import { stripJsonc } from "../../lib/install/jsonc-edit.mjs";
 import { runRegistration } from "../host-shell.mjs";
+import { isTransientNodeLink } from "../platform.mjs";
 import { versionAtLeast } from "./pi.mjs";
 import {
   BusyDirectoryError,
@@ -39,13 +40,13 @@ import {
 const PLUGIN_ID = "openviking-memory";
 const CLIENT = "antigravity";
 // First releases that pass a quoted hook command to cmd.exe intact: agy
-// 1.5.8 (CL:2225) and the app 2.33.0 (CL:331). Only the quoted node.exe
-// fallback needs them.
+// 1.5.8 and the app 2.33.0 (https://antigravity.google/docs/changelog.md).
+// Only the quoted node.exe fallback needs them.
 const AGY_QUOTED_COMMAND_MIN = "1.5.8";
 const APP_QUOTED_COMMAND_MIN = "2.33.0";
 
 /**
- * The launcher Windows hooks start (host-antigravity.md §2), from the shared
+ * The launcher Windows hooks start, from the shared
  * renderer; `target` is the file URL of the installed script.
  */
 export function launcherSource({ version, target }) {
@@ -124,7 +125,7 @@ export function parseVersion(text) {
 
 /**
  * What to tell the user about the quoted node.exe fallback (win32, `node` not
- * on PATH), which needs agy 1.5.8 / the app 2.33.0 (CL:2225, CL:331): a
+ * on PATH), which needs agy 1.5.8 / the app 2.33.0 (see above): a
  * Not-done item when agy is known to be older, a note when the version could
  * not be read (no agy, only the app; or agy did not answer), nothing when
  * `node` is on PATH or agy is new enough.
@@ -137,13 +138,36 @@ export function quotedNodeNotice(ctx, { nodeOnPath, agyVersion }) {
   if (agyVersion) {
     return { kind: "notDone", text: ctx.t(
       `Antigravity runs the hooks with the full path of node.exe because Node.js is not on PATH; that needs agy ${AGY_QUOTED_COMMAND_MIN} or newer (found ${agyVersion}) or the Antigravity app ${APP_QUOTED_COMMAND_MIN} or newer. Update agy, or add Node.js to PATH, and run the installer again.`,
-      `Node.js 不在 PATH 中，Antigravity 会用 node.exe 的完整路径运行 hook；这需要 agy ${AGY_QUOTED_COMMAND_MIN} 或更新版本（当前 ${agyVersion}），或 Antigravity app ${APP_QUOTED_COMMAND_MIN} 或更新版本。请升级 agy，或把 Node.js 加入 PATH，然后重新运行安装程序。`,
+      `Node.js 不在 PATH 中，Antigravity 会用 node.exe 的完整路径运行 hook；这需要 agy ${AGY_QUOTED_COMMAND_MIN} 或更新版本（当前 ${agyVersion}），或 Antigravity app ${APP_QUOTED_COMMAND_MIN} 或更新版本。请升级 agy，或把 Node.js 加入 PATH，然后重新运行本安装脚本。`,
     ) };
   }
   return { kind: "info", text: ctx.t(
     `Antigravity runs the hooks with the full path of node.exe because Node.js is not on PATH; this works with the Antigravity app ${APP_QUOTED_COMMAND_MIN} or newer and agy ${AGY_QUOTED_COMMAND_MIN} or newer.`,
     `Node.js 不在 PATH 中，Antigravity 会用 node.exe 的完整路径运行 hook；Antigravity app ${APP_QUOTED_COMMAND_MIN} 及以上、agy ${AGY_QUOTED_COMMAND_MIN} 及以上版本支持这种方式。`,
   ) };
+}
+
+/**
+ * Whether the hook literal may name `node` bare: always on POSIX; on win32
+ * when PATH finds a node that is not an fnm per-shell link, which only
+ * shells that ran `fnm env` have on PATH, so the Antigravity app cannot rely on it.
+ */
+export function antigravityFindsNode(platform) {
+  if (!platform.isWindows) return true;
+  const hit = platform.which("node");
+  return Boolean(hit) && !isTransientNodeLink(hit);
+}
+
+/**
+ * The next step: a new conversation; on win32 a restart first when this run
+ * installed Node.js (install.ps1 sets OPENVIKING_NODE_SOURCE only then), since
+ * an Antigravity already open keeps the PATH it started with.
+ */
+export function antigravityNext(ctx) {
+  if (ctx.platform.isWindows && ctx.platform.getEnv("OPENVIKING_NODE_SOURCE")) {
+    return ctx.t("restart Antigravity, then start a new conversation", "重启 Antigravity，然后开启新对话");
+  }
+  return ctx.t("start a new conversation in the Antigravity app or agy", "在 Antigravity app 或 agy 中新开一个对话");
 }
 
 /**
@@ -154,14 +178,14 @@ export function quotedNodeNotice(ctx, { nodeOnPath, agyVersion }) {
 export function createAntigravityHost({ assembleAgentIntegration = sharedSteps.assembleAgentIntegration, now = () => new Date() } = {}) {
   // Per-run facts prepare() learns for install(); keyed by context so runs never share them.
   const runs = new WeakMap();
-  const nodeOnPath = (ctx) => !ctx.platform.isWindows || Boolean(ctx.platform.which("node"));
+  const nodeOnPath = (ctx) => antigravityFindsNode(ctx.platform);
 
   return {
     ids: [CLIENT],
 
     /**
      * Windows without `node` on PATH falls back to a quoted node.exe path,
-     * which older agy builds mangle (host-antigravity.md §2). Ask agy for its
+     * which older agy builds mangle. Ask agy for its
      * version now, read-only, so install() can say what to update.
      */
     async prepare(ctx) {
@@ -224,7 +248,7 @@ export function createAntigravityHost({ assembleAgentIntegration = sharedSteps.a
         return { status: "failed" };
       }
 
-      // Records about our own files stay native paths (contracts.md §2).
+      // Records about our own files stay native paths.
       const manifestPath = p.join(root, "integration.json");
       const previous = ctx.exists(manifestPath) ? ctx.readJson(manifestPath) : {};
       const stamp = now().toISOString();
@@ -328,7 +352,7 @@ export function createAntigravityHost({ assembleAgentIntegration = sharedSteps.a
       return {
         harness: sel.id,
         title: "Antigravity",
-        next: ctx.t("start a new conversation in the Antigravity app or agy", "在 Antigravity app 或 agy 中新开一个对话"),
+        next: antigravityNext(ctx),
         updates: rerunText(ctx),
         verify: nodeCommandHint(ctx, ctx.platform.path.join(ctx.paths.integration(CLIENT), "scripts", "ov-memory-doctor.mjs")),
         uninstall: uninstallCommand(ctx, CLIENT),

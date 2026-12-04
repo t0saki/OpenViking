@@ -37,6 +37,9 @@ const TARGET = IS_WINDOWS ? "win32" : process.platform === "darwin" ? "darwin" :
 // Both PowerShells on Windows; elsewhere the shell choice does not apply.
 const SHELLS = IS_WINDOWS ? ["powershell", "pwsh"] : ["powershell"];
 const HOOK_TIMEOUT_MS = 60_000;
+// Set by the CI job that keeps Git for Windows: CodeBuddy then runs its hooks
+// through Git Bash (`bash.exe -c`) rather than PowerShell, and so must the replay.
+const GIT_BASH = process.env.OPENVIKING_TEST_GIT_BASH || "";
 
 const PROMPT = "上周我们决定把缓存放在哪里？";
 const MEMORY = "缓存放在本地磁盘，张三负责。";
@@ -252,6 +255,19 @@ test("the replayed registrations are the win32 goldens' registrations", { skip: 
   }
 });
 
+// Without this the hook runs below would replay CodeBuddy through PowerShell,
+// and the Git Bash job would pass without ever starting Git Bash.
+test("CodeBuddy's hooks replay through Git Bash when it is there", {
+  skip: !IS_WINDOWS ? "win32 only: CodeBuddy picks Git Bash only on Windows" : !GIT_BASH && "OPENVIKING_TEST_GIT_BASH is not set",
+}, () => {
+  const hooks = stage.rendered.codebuddy.registrations.filter((reg) => reg.role === "hook");
+  assert.ok(hooks.length > 0, "no CodeBuddy hook registrations");
+  for (const reg of hooks) {
+    const invocation = hostInvocation(reg, { platform, vars: stage.vars.codebuddy || {}, gitBash: GIT_BASH });
+    assert.equal(invocation.file, GIT_BASH, `${reg.event}: ${JSON.stringify([invocation.file, ...invocation.args])}`);
+  }
+});
+
 async function withServer(fn) {
   const seen = [];
   fs.writeFileSync(path.join(stage.ovHome, "ov.conf"), "{}\n");
@@ -269,7 +285,7 @@ for (const shell of SHELLS) {
       for (const host of GOLDEN_HOSTS) {
         for (const reg of stage.rendered[host].registrations.filter((r) => r.role === "hook" || r.role === "statusline")) {
           await t.test(`${host} ${reg.role} ${reg.event}`, { todo: knownPosixGap(host) }, async () => {
-            const result = await runRegistration(reg, { platform, shell, vars: stage.vars[hostOf(reg)] || {},
+            const result = await runRegistration(reg, { platform, shell, gitBash: GIT_BASH, vars: stage.vars[hostOf(reg)] || {},
               stdin: "{}", env: runEnv(stage, url, { OPENVIKING_MEMORY_ENABLED: "0" }), timeoutMs: HOOK_TIMEOUT_MS });
             assert.equal(result.code, 0, describeFailure(result));
             assert.doesNotMatch(result.stderr, /ERR_MODULE_NOT_FOUND|Cannot find module|is not recognized|CommandNotFound/u,
@@ -303,12 +319,12 @@ for (const shell of SHELLS) {
         const cleaned = replaceString(payload, fixture.read.payload.transcript_path, "");
         // Cursor's wrapper reads its payload file with Get-Content -Raw and no -Encoding: Windows
         // PowerShell 5.1 then reads BOM-less UTF-8 as ANSI. That is Cursor's wrapper, not our
-        // command, so on 5.1 the Cursor case reports instead of failing (host-cursor.md §5.4).
+        // command, so on 5.1 the Cursor case reports instead of failing.
         const todo = IS_WINDOWS && host === "cursor" && shell === "powershell" ? "Cursor wrapper on PowerShell 5.1"
           : knownPosixGap(host);
         await t.test(`${host} ${reg.event}`, { todo }, async () => {
           const before = seen.length;
-          const result = await runRegistration(reg, { platform, shell, vars: stage.vars[host] || {},
+          const result = await runRegistration(reg, { platform, shell, gitBash: GIT_BASH, vars: stage.vars[host] || {},
             stdin: JSON.stringify(cleaned), env: runEnv(stage, url, { OPENVIKING_MEMORY_ENABLED: "1" }), timeoutMs: HOOK_TIMEOUT_MS });
           assert.equal(result.code, 0, describeFailure(result));
           const sent = seen.slice(before).filter((entry) => entry.path.startsWith("/api/v1/search/"));
@@ -330,7 +346,7 @@ for (const shell of SHELLS) {
           && [r.command, ...(r.args || [])].some((part) => String(part).includes("uri-guard.mjs")));
         if (!reg) continue;
         await t.test(`${host} ${reg.event}`, { todo: knownPosixGap(host) }, async () => {
-          const result = await runRegistration(reg, { platform, shell, vars: stage.vars[host] || {},
+          const result = await runRegistration(reg, { platform, shell, gitBash: GIT_BASH, vars: stage.vars[host] || {},
             stdin: JSON.stringify(fixture.tool.payload), env: runEnv(stage, url), timeoutMs: HOOK_TIMEOUT_MS });
           assert.equal(result.code, 0, describeFailure(result));
           assert.deepEqual(JSON.parse(result.stdout.trim()), fixture.expect, describeFailure(result));

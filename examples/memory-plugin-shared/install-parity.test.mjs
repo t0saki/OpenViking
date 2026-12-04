@@ -1398,7 +1398,7 @@ describe("install.sh / engine parity", { skip: posixOnly, concurrency }, () => {
     });
   });
 
-  // Exit 1 for the bundle failures installer-spec.md §13 lists.
+  // Exit 1 for each way install.sh's bundle step can fail.
   test("core: exit 1 when the bundle cannot be fetched, unpacked or placed", async () => {
     bundle ??= await stagedBundle();
     const junkDir = mkdtempSync(join(tmpdir(), "openviking-junk-zip-"));

@@ -8,7 +8,8 @@
  *
  * On Windows the staged hooks use the exec form (`command` + `args`), which
  * Qoder runs without a shell; its shell form needs Git Bash there
- * (host-qoder.md §2). Qoder documents `args` from 1.1.88, so a CLI that
+ * (Qoder CLI changelog 0.1.32: "Updated Windows hook execution to run via
+ * Git Bash"). Qoder documents `args` from 1.1.88, so a CLI that
  * reports an older version keeps the shell form.
  */
 
@@ -27,7 +28,7 @@ const CLIS = ["qodercli", "qoderclicn"];
 /**
  * Whether one Qoder build can be started. The catalog's known install
  * locations belong to the harness, so on Windows the native
- * `.qoder\bin\qodercli\qodercli.exe` (host-qoder.md §1) also answers for
+ * `.qoder\bin\qodercli\qodercli.exe` (https://qoder.com/install.ps1) also answers for
  * `qoderclicn`; a CN build that resolves only to qodercli's own file is not
  * there, or both builds would be served from one binary and one config root.
  */

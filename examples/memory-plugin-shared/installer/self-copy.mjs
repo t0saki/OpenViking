@@ -1,36 +1,53 @@
 /**
  * The copy of the engine a Windows install keeps under <ovHome>/installer,
  * so `--uninstall` works offline: on POSIX the uninstall command pipes
- * install.sh from the site, on Windows it runs this copy
- * (contracts §10). Not used on POSIX.
+ * install.sh from the site, on Windows it runs this copy. Not used on POSIX.
  */
 
 import fs from "node:fs";
 
+import { isDoubleQuoteSafe, powershellArg } from "../lib/install/registrations.mjs";
 import { ENGINE_MARKER, ENTRY, engineRoot, listEngineFiles, markerContent } from "./layout.mjs";
 import { anyIntegrationLeft } from "./steps/agent-integration.mjs";
 import { INSTALLER_VERSION } from "./version.mjs";
 
 /**
+ * A path as a command the user can paste. POSIX: `~`-shortened, as
+ * install.sh's short_path. win32: the user is in PowerShell, which does not
+ * expand `~` in a native command's argument and does expand `$` and the
+ * backtick inside double quotes, so a path under the profile is written as
+ * "$env:USERPROFILE\..." when the rest of it is safe there (also keeps a
+ * name with a space, an apostrophe or CJK out of the text); any other path
+ * is a single-quoted literal, where only a quote needs escaping.
+ */
+export function commandPath(platform, file) {
+  if (!platform.isWindows) return platform.shortPath(file);
+  const short = platform.shortPath(file);
+  if (short === "~") return '"$env:USERPROFILE"';
+  const rest = short.startsWith("~\\") ? short.slice(2) : null;
+  if (rest !== null && isDoubleQuoteSafe(rest)) return `"$env:USERPROFILE\\${rest}"`;
+  return powershellArg(file);
+}
+
+/** `node <script>` as the user types it (commandPath). */
+export function nodeCommand(platform, script) {
+  return `node ${commandPath(platform, script)}`;
+}
+
+/**
  * The command that runs the installed installer, flags following it: on
  * POSIX install.sh's INSTALL_COMMAND (install.sh:123), on Windows the engine
- * copy, which works offline (contracts §10). Hosts append
- * `--uninstall --yes --harness <h>` for their next-steps block.
+ * copy, which works offline. Hosts append `--uninstall --yes --harness <h>`
+ * for their next-steps block.
  */
 export function installCommand(platform, installSiteUrl) {
   if (!platform.isWindows) return `curl -fsSL ${installSiteUrl}/install | bash -s --`;
-  const entry = platform.path.join(platform.ovHome, "installer", ...ENTRY.split("/"));
-  return `node "${entry}"`;
-}
-
-/** The command that uninstalls config-driven hosts; the harness list follows it. */
-export function uninstallCommand(platform, installSiteUrl) {
-  return `${installCommand(platform, installSiteUrl)} --uninstall --yes --harness`;
+  return nodeCommand(platform, platform.path.join(platform.ovHome, "installer", ...ENTRY.split("/")));
 }
 
 /**
  * The command to run the install again with other flags, before anything is
- * installed: on Windows the launcher from the site (build-spec §0).
+ * installed: on Windows the launcher from the site.
  */
 export function rerunCommand(platform, installSiteUrl) {
   if (!platform.isWindows) return installCommand(platform, installSiteUrl);

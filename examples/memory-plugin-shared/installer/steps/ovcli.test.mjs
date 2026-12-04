@@ -197,3 +197,19 @@ test("writeOvcli: backup, merge, 0600, messages; a refusal writes nothing and ex
   assert.match(env.out.join(""), /could reuse a key from another server/u);
   assert.equal(readdirSync(join(env.home, ".openviking")).filter((name) => name.startsWith("ovcli.conf.bak")).length, 1);
 });
+
+test("writeOvcli on win32 restricts the backup that holds the old key, as well as the file", () => {
+  const platform = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\j", OPENVIKING_HOME: "D:\\ov" } });
+  const file = "D:\\ov\\ovcli.conf";
+  const restricted = [];
+  const ctx = {
+    platform, lang: "en", t: (en) => en, paths: { ovcliConf: file },
+    mkdir() {}, info() {}, stderr() {},
+    readText: (path) => (path === file ? JSON.stringify({ url: "http://a:1", api_key: "old" }) : null),
+    backup: (path) => `${path}.bak.1800000000`,
+    writeText() {},
+    restrictToUser: (path) => { restricted.push(path); return true; },
+  };
+  writeOvcli(ctx, { url: "http://a:1", key: "new", account: "", user: "", curUrl: "http://a:1", curKey: "old", curAccount: "", curUser: "" });
+  assert.deepEqual(restricted, [`${file}.bak.1800000000`, file]);
+});

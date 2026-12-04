@@ -68,8 +68,8 @@
 #   opencode   ~/.config/opencode/plugins/openviking, openviking.js, opencode.json(c)
 #   pi         ~/.pi/agent/extensions/openviking
 #   dsh        dsh plugin add into the chosen profile
-#   dsh-desktop (macOS) dsh plugin add into Desktop's profile, with the dsh
-#              command inside DeepSeek Harness.app, while Desktop is quit
+#   dsh-desktop (macOS, Windows) dsh plugin add into Desktop's profile, with the dsh
+#              command inside the DeepSeek Harness app, while Desktop is quit
 #   cli        npm install -g @openviking/cli: ov in npm's global bin directory,
 #              or in ~/.local/bin when that needs sudo
 # Cursor, TRAE, TRAE CN, ZCode, Antigravity and GitHub Copilot run their hooks from
@@ -249,7 +249,7 @@ Usage: install.sh [options]
 Options:
   --harness LIST     Comma-separated harnesses: claude, codex, cursor, trae, trae-cn, trae-cli, zcode, kimicode, codebuddy, qoder, antigravity, copilot, opencode, pi, dsh, dsh-desktop, cli.
                      Use trae-cli for TraeCode CLI 2.0 (installed through its Codex-compatible plugin format).
-                     dsh is the dsh CLI from npm; dsh-desktop is DeepSeek Harness Desktop (macOS only).
+                     dsh is the dsh CLI from npm; dsh-desktop is DeepSeek Harness Desktop (macOS and Windows).
                      cli is the OpenViking CLI (ov), installed from npm. Without --harness: the detected ones and cli.
   --claude-bin LIST  Comma-separated Claude-format CLI commands (default: claude).
   --codex-bin LIST   Comma-separated Codex-format CLI commands (default: codex).
@@ -1628,7 +1628,7 @@ validate_selected_harnesses() {
       claude|codex|cursor|trae|trae-cn|opencode|pi|zcode|kimicode|codebuddy|qoder|antigravity|copilot|dsh|cli) ;;
       dsh-desktop)
         [ "$DSH_DESKTOP_OFFERED" -eq 1 ] || {
-          err "$(t 'DeepSeek Harness Desktop (dsh-desktop) is installed by this script on macOS only; on Windows, add the plugin from its Plugins page.' '本脚本仅在 macOS 上安装 DeepSeek Harness Desktop（dsh-desktop）；Windows 上请在其“插件”页添加。')"
+          err "$(t 'DeepSeek Harness Desktop (dsh-desktop) is installed by this script on macOS and Windows only; it is not available on Linux.' '本脚本仅在 macOS 和 Windows 上安装 DeepSeek Harness Desktop（dsh-desktop），Linux 上不可用。')"
           bad=1
         } ;;
       trae-cli) [ "$UNINSTALL" -eq 1 ] || bad=1 ;;
@@ -4296,6 +4296,16 @@ EOF
 # ---------------------------------------------------------------------------
 
 UI_LANG="${LANG_ARG:-$(detect_lang_default)}"
+case "$(uname -s)" in
+  # Git Bash, MSYS2 and Cygwin on Windows: the Windows installer is install.ps1.
+  # Checked before the release re-exec and the language menu, so nothing is
+  # downloaded or asked first.
+  MINGW*|MSYS*|CYGWIN*)
+    err "$(t 'This installer is for macOS and Linux. On Windows, run this in PowerShell:' '此安装器用于 macOS 和 Linux。在 Windows 上，请在 PowerShell 中运行：')"
+    err "  irm https://openviking.ai/install.ps1 | iex"
+    exit 1
+    ;;
+esac
 resolve_self_checkout
 reexec_release_installer ${INSTALLER_ARGS[@]+"${INSTALLER_ARGS[@]}"}
 select_language
@@ -4303,12 +4313,6 @@ print_intro
 
 case "$(uname -s)" in
   Darwin|Linux) ;;
-  # Git Bash, MSYS2 and Cygwin on Windows: the Windows installer is install.ps1.
-  MINGW*|MSYS*|CYGWIN*)
-    err "$(t 'This installer is for macOS and Linux. On Windows, run this in PowerShell:' '此安装器用于 macOS 和 Linux。在 Windows 上，请在 PowerShell 中运行：')"
-    err "  irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1 | iex"
-    exit 1
-    ;;
   *) err "Unsupported OS: $(uname -s). Only macOS and Linux are supported."; exit 1 ;;
 esac
 command -v node >/dev/null 2>&1 || {

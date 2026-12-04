@@ -5,7 +5,7 @@
  * runs every win32 golden through it. `hostInvocation` is pure, so the argv
  * each form produces is testable on Linux; `runRegistration` spawns it.
  *
- * @typedef {object} Registration  see contracts.md §6 and lib/install/registrations.mjs
+ * @typedef {object} Registration  see lib/install/registrations.mjs
  * @property {string} host       catalog id
  * @property {string} client     client id passed to hook.mjs
  * @property {"hook"|"mcp"|"statusline"} role
@@ -35,7 +35,7 @@ function substitute(text, vars) {
 
 /**
  * Cursor's own wrapper around a hook command on Windows, as quoted in its bug
- * reports (host-cursor.md §2): the payload is written to a file and piped in.
+ * reports: the payload is written to a file and piped in.
  * Without a payload file the same pipeline reads this process's stdin.
  */
 function cursorWrapper(command, payloadFile) {
@@ -51,10 +51,13 @@ function cursorWrapper(command, payloadFile) {
  *   `vars`: host-provided variables (CLAUDE_PLUGIN_ROOT, ...), exported in env and substituted in text.
  *   `shell`: which Windows PowerShell runs powershell/claude-shell forms (default powershell = 5.1).
  *   `payloadFile`: Cursor only, the file its wrapper reads the payload from.
+ *   `gitBash`: CodeBuddy only, the Git Bash it finds on Windows; it then runs
+ *   the powershell-form command with `bash.exe -c` instead (getShellConfiguration
+ *   in @tencent-ai/codebuddy-code 2.188.1, dist/codebuddy.js).
  * @returns {{file: string, args: string[], options: {cwd?: string, env: object, windowsHide: true,
  *   windowsVerbatimArguments: boolean, shell: false}}}
  */
-export function hostInvocation(registration, { platform, vars = {}, shell = "powershell", payloadFile } = {}) {
+export function hostInvocation(registration, { platform, vars = {}, shell = "powershell", payloadFile, gitBash = "" } = {}) {
   const env = { ...registration.env, ...vars };
   const cwd = registration.cwd === undefined ? undefined : substitute(registration.cwd, vars);
   const base = { cwd, env, windowsHide: true, windowsVerbatimArguments: false, shell: false };
@@ -74,12 +77,15 @@ export function hostInvocation(registration, { platform, vars = {}, shell = "pow
       return { file: comSpec, args: ["/d", "/s", "/c", `"${command}"`], options: { ...base, windowsVerbatimArguments: true } };
     }
     case "powershell": {
+      if (platform.isWindows && gitBash && registration.host === "codebuddy") {
+        return { file: gitBash, args: ["-c", command], options: base };
+      }
       const script = registration.host === "cursor" ? cursorWrapper(command, payloadFile) : command;
       return { file: powershell, args: ["-NoProfile", "-NonInteractive", "-Command", script], options: base };
     }
     case "claude-shell": {
       if (!platform.isWindows) return { file: "/bin/sh", args: ["-c", command], options: base };
-      // Claude Code without Git Bash: PowerShell with -EncodedCommand (UTF-16LE base64), host-claude-code.md §2.
+      // Claude Code without Git Bash: PowerShell with -EncodedCommand (UTF-16LE base64).
       const encoded = Buffer.from(command, "utf16le").toString("base64");
       return { file: powershell, args: ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], options: base };
     }
@@ -95,7 +101,7 @@ export function hostInvocation(registration, { platform, vars = {}, shell = "pow
  *   invocation: ReturnType<typeof hostInvocation>}>}
  */
 export async function runRegistration(registration, {
-  platform, vars, shell, stdin = "{}", env = {}, timeoutMs = 30_000, spawnImpl = spawn,
+  platform, vars, shell, gitBash, stdin = "{}", env = {}, timeoutMs = 30_000, spawnImpl = spawn,
 } = {}) {
   // Cursor hands its payload over as a file, so the replay does too.
   let payloadDir = null;
@@ -105,7 +111,7 @@ export async function runRegistration(registration, {
     payloadFile = path.join(payloadDir, "payload.json");
     fs.writeFileSync(payloadFile, stdin);
   }
-  const invocation = hostInvocation(registration, { platform, vars, shell, payloadFile });
+  const invocation = hostInvocation(registration, { platform, vars, shell, payloadFile, gitBash });
   try {
     return await new Promise((resolve) => {
       let stdout = "";

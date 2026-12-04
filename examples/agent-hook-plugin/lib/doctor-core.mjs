@@ -76,8 +76,9 @@ export function hookScriptPaths(data, { home = userHome() } = {}) {
   const found = new Set();
   const visit = (value, inArgs = false) => {
     if (typeof value === "string") {
-      for (const match of value.matchAll(/'([^']*\.mjs)'/gu)) found.add(match[1]);
-      for (const match of value.matchAll(/\$env:USERPROFILE([\\/][^"']*?\.mjs)/giu)) found.add(`${home}${match[1]}`);
+      // A PowerShell literal writes a quote as two (`''`, or a doubled U+2018..U+201B).
+      for (const match of value.matchAll(/'((?:[^']|'')*?\.mjs)'(?!')/gu)) found.add(match[1].replace(/(['\u2018-\u201B])\1/gu, "$1"));
+      for (const match of value.matchAll(/\$env:USERPROFILE([\\/][^"]*?\.mjs)/giu)) found.add(`${home}${match[1]}`);
       if (inArgs && /^(?:[A-Za-z]:)?[\\/].*\.mjs$/u.test(value)) found.add(value);
     } else if (Array.isArray(value)) value.forEach((item) => visit(item, inArgs));
     else if (value && typeof value === "object") {

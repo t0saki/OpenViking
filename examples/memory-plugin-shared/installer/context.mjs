@@ -115,6 +115,21 @@ export function createContext({
   const records = { plan: [], notDone: [], nextSteps: [], calls: [] };
   const trace = Boolean(platform.getEnv("OPENVIKING_INSTALL_TRACE"));
 
+  /**
+   * win32: end a timed-out CLI with everything it started. kill() ends only
+   * the direct child (TerminateProcess), and a .cmd wrapper's cmd.exe or an
+   * npm shim's node would leave the real CLI running and holding the pipes.
+   * The tree is ended from its root, so the root must still be alive.
+   */
+  const killTree = (pid) => {
+    const systemRoot = platform.getEnv("SystemRoot") || platform.getEnv("windir") || "C:\\Windows";
+    const result = platform.spawnSync(platform.path.join(systemRoot, "System32", "taskkill.exe"), ["/PID", String(pid), "/T", "/F"], {
+      stdio: "ignore",
+      windowsHide: true,
+    });
+    return result?.status === 0;
+  };
+
   const guard = (action, target) => {
     if (!confirmed) throw new WriteBeforeConfirmError(action, target);
   };
@@ -338,7 +353,13 @@ export function createContext({
           done(null, error);
           return;
         }
-        const timer = setTimeout(() => { try { child.kill(); } catch {} }, timeoutMs);
+        let timedOut = false;
+        const timer = setTimeout(() => {
+          timedOut = true;
+          try {
+            if (!(platform.isWindows && child.pid && killTree(child.pid))) child.kill();
+          } catch {}
+        }, timeoutMs);
         // Decode as a stream: a CJK character split across two chunks stays whole.
         child.stdout?.setEncoding?.("utf8");
         child.stderr?.setEncoding?.("utf8");
@@ -352,6 +373,16 @@ export function createContext({
         });
         child.on("error", (error) => { clearTimeout(timer); done(null, error); });
         child.on("close", (code) => { clearTimeout(timer); done(code); });
+        // A descendant taskkill missed may still hold the pipes, which would
+        // keep 'close' from ever firing: after a timeout, 'exit' is enough.
+        child.on("exit", (code) => {
+          if (!timedOut) return;
+          setTimeout(() => {
+            child.stdout?.destroy?.();
+            child.stderr?.destroy?.();
+            done(code);
+          }, 2000);
+        });
         child.stdin?.on("error", () => {});
         child.stdin?.end(input ?? "");
       });

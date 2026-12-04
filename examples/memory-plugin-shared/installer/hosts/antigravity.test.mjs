@@ -12,7 +12,7 @@ import { WriteBeforeConfirmError, createContext } from "../context.mjs";
 import { detectHarness, resolveHarnessPaths } from "../detect.mjs";
 import { createPlatform, memoryProbe } from "../platform.mjs";
 import {
-  createAntigravityHost, launcherSource, parseVersion, quotedNodeNotice, renderAntigravityPlugin, userHasOpenVikingServer,
+  antigravityFindsNode, antigravityNext, createAntigravityHost, launcherSource, parseVersion, quotedNodeNotice, renderAntigravityPlugin, userHasOpenVikingServer,
 } from "./antigravity.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -273,7 +273,7 @@ for (const home of WIN_HOMES) {
     const platform = winPlatformFor(home);
     const paths = resolveHarnessPaths(platform, SPEC);
     const pluginDir = `${home}\\.gemini\\config\\plugins\\openviking-memory`;
-    // host-antigravity.md §1: %USERPROFILE%\.gemini\config, shared by the app and agy.
+    // %USERPROFILE%\.gemini\config, shared by the app and agy (https://antigravity.google/docs/plugins.md).
     assert.equal(paths.plugin, pluginDir);
     assert.equal(paths.userMcp, `${home}\\.gemini\\config\\mcp_config.json`);
     const ctx = createContext({ platform, lang: "en", io: quietIo, state: { sourceMode: "archive" } });
@@ -303,8 +303,8 @@ for (const home of WIN_HOMES) {
     host.plan(ctx, sel);
     assert.deepEqual(ctx.records.plan.at(-1).paths, [pluginDir, root]);
     const next = host.nextSteps(ctx, sel);
-    assert.equal(next.verify, `node "${root}\\scripts\\ov-memory-doctor.mjs"`);
-    assert.equal(next.uninstall, `node "${home}\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness antigravity`);
+    assert.equal(next.verify, `node "$env:USERPROFILE\\.openviking\\agent-integrations\\antigravity\\scripts\\ov-memory-doctor.mjs"`);
+    assert.equal(next.uninstall, `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness antigravity`);
   });
 }
 
@@ -359,4 +359,30 @@ test("win32 prepare asks agy for its version only when node is not on PATH", asy
   assert.deepEqual(calls, []);
   await host.prepare(fake(winPlatform({ nodeOnPath: false })));
   assert.deepEqual(calls, [["agy", "--version", true]]);
+});
+
+test("win32: an fnm per-shell node does not count as node on PATH; the hooks get the resolved node.exe", () => {
+  const link = `${WIN_HOME}\\AppData\\Local\\fnm_multishells\\123_456\\node.exe`;
+  const real = `${WIN_HOME}\\AppData\\Roaming\\fnm\\node-versions\\v22.12.0\\installation\\node.exe`;
+  const platform = createPlatform({
+    os: "win32",
+    env: { USERPROFILE: WIN_HOME, PATH: `${WIN_HOME}\\AppData\\Local\\fnm_multishells\\123_456;C:\\Windows`, PATHEXT: ".COM;.EXE;.BAT;.CMD" },
+    execPath: link,
+    probe: memoryProbe({ files: [link, real], links: { [link]: real }, caseInsensitive: true, pathFlavour: path.win32 }),
+  });
+  assert.equal(platform.which("node"), link);
+  assert.equal(antigravityFindsNode(platform), false);
+  assert.equal(antigravityFindsNode(winPlatform({ nodeOnPath: true })), true);
+  assert.equal(antigravityFindsNode(winPlatform({ nodeOnPath: false })), false);
+  assert.equal(platform.nodeBin, real);
+});
+
+test("win32 next step: restart Antigravity when this run installed Node.js", () => {
+  const ctxFor = (env, lang = "en") => createContext({
+    platform: createPlatform({ os: "win32", env: { USERPROFILE: WIN_HOME, ...env }, probe: memoryProbe({ caseInsensitive: true, pathFlavour: path.win32 }) }),
+    lang, io: quietIo,
+  });
+  assert.equal(antigravityNext(ctxFor({})), "start a new conversation in the Antigravity app or agy");
+  assert.equal(antigravityNext(ctxFor({ OPENVIKING_NODE_SOURCE: "zip" })), "restart Antigravity, then start a new conversation");
+  assert.equal(antigravityNext(ctxFor({ OPENVIKING_NODE_SOURCE: "winget" }, "zh")), "重启 Antigravity，然后开启新对话");
 });

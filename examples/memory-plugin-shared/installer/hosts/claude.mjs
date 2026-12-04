@@ -8,7 +8,7 @@
  * install :2499-2507, plan :3977-3989 and :4012-4032, validation :3654-3671,
  * next steps :4187-4203.
  *
- * Windows differences (host-claude-code.md, build-spec §4): the CLI is found
+ * Windows differences: the CLI is found
  * through cli-launch (claude.exe, the npm shim's JS entry, or the native
  * installer's %USERPROFILE%\.local\bin\claude.exe); a local marketplace path
  * is compared case-insensitively; the status line is a launcher file run as
@@ -17,9 +17,10 @@
  * `node -e '...'`; both forms count as ours.
  */
 
-import { DEFAULT_DOWNLOAD_BASES, DEFAULT_MARKETPLACE_NAME, LEGACY_MARKETPLACE_NAME, PLUGIN_NAME, VERSION_FLOORS } from "../catalog.mjs";
+import { downloadBases as bundleDownloadBases } from "../bundle.mjs";
+import { DEFAULT_MARKETPLACE_NAME, LEGACY_MARKETPLACE_NAME, PLUGIN_NAME, VERSION_FLOORS } from "../catalog.mjs";
 import {
-  STATUSLINE_LAUNCHER, UnsafePathError, claudeStatuslineLauncher, renderClaudeStatusline, statuslineLauncherPath,
+  STATUSLINE_LAUNCHER, UnsafePathError, claudeStatuslineLauncher, powershellArg, renderClaudeStatusline, statuslineLauncherPath,
 } from "../../lib/install/registrations.mjs";
 
 // ---------------------------------------------------------------------------
@@ -86,7 +87,8 @@ export function marketplaceSourceFromKnown(text, name) {
 /**
  * Whether a registered marketplace source is the one we want. On win32 a
  * local directory compares as Windows compares paths (case-insensitive,
- * `\\?\` stripped, either slash): host-codex.md §4.
+ * `\\?\` stripped, either slash), because Codex stores a local source as
+ * std::fs::canonicalize returns it (Codex source marketplace_add/source.rs:163).
  */
 export function sameSource(platform, current, wanted) {
   if (!current) return false;
@@ -94,11 +96,26 @@ export function sameSource(platform, current, wanted) {
   return platform.isWindows && !/^[a-z][a-z0-9+.-]*:\/\//iu.test(wanted) && platform.samePath(current, wanted);
 }
 
+/**
+ * How the user types `bin` in PowerShell, for the commands next steps print.
+ * POSIX and a bare name PATH finds: `bin` as is. A path the user gave, or a
+ * CLI found off PATH (the Codex app's codex.exe, the native installer's
+ * %USERPROFILE%\.local\bin\claude.exe): the call operator on the path,
+ * single-quoted with `'` doubled, so spaces, `$` and `'` stay literal.
+ */
+export function commandForUser(ctx, bin) {
+  if (!ctx.platform.isWindows) return bin;
+  const call = (file) => `& ${powershellArg(file)}`;
+  if (/[\\/]/u.test(bin)) return call(bin);
+  if (ctx.platform.which(bin)) return bin;
+  const launch = ctx.resolveCli(bin);
+  return launch.kind === "exe" ? call(launch.command) : bin;
+}
+
 /** The download bases install.sh considers (install.sh:117). */
 export function downloadBases(ctx) {
   if (Array.isArray(ctx.state.downloadBases) && ctx.state.downloadBases.length) return ctx.state.downloadBases;
-  const value = ctx.platform.getEnv("OPENVIKING_DOWNLOAD_BASE") || ctx.platform.getEnv("OPENVIKING_TOS_BASE");
-  return value ? value.split(/\s+/u).filter(Boolean) : [...DEFAULT_DOWNLOAD_BASES];
+  return bundleDownloadBases(ctx.platform);
 }
 
 /** POSIX status line command (install.sh:2358-2361), from the shared renderer. */
@@ -108,7 +125,7 @@ export function posixStatuslineCommand(id) {
 
 /**
  * Windows status line: the launcher file under the OpenViking home and the
- * command that starts it, from the shared renderer (build-spec §4), or null
+ * command that starts it, from the shared renderer, or null
  * when the path holds a character PowerShell or Git Bash would expand inside
  * double quotes (", `, $ and the curly quotes PowerShell also reads as quotes).
  */
@@ -352,7 +369,10 @@ async function chooseStatusline(ctx, sel) {
     return;
   }
   // One this installer registered before is repointed without asking.
-  if (ctx.options.statusline === "yes" || isOwnStatusline(existing, { windows: ctx.platform.isWindows })) {
+  // On Windows the POSIX `node -e` form (settings carried over from another
+  // machine) is ours too, so it is moved to the launcher without asking.
+  const posixForm = ctx.platform.isWindows && existing === posixStatuslineCommand(pluginId(ctx.platform));
+  if (ctx.options.statusline === "yes" || posixForm || isOwnStatusline(existing, { windows: ctx.platform.isWindows })) {
     writeUnlessUnsafe(ctx, sel, wanted);
     return;
   }
@@ -529,6 +549,7 @@ export default {
     if (!ctx.hasCli(sel.bin) || !(await hasPluginSubcommand(ctx, sel.bin))) return null;
     const id = pluginId(ctx.platform);
     const automatic = (ctx.state.claudeUrlBins || []).includes(sel.bin);
+    const command = commandForUser(ctx, sel.bin);
     return {
       harness: "claude",
       title: sel.label,
@@ -537,7 +558,7 @@ export default {
         ? ctx.t("automatic; Claude Code checks in the background and loads a new version after a restart", "自动；Claude Code 在后台检查，重启后加载新版本")
         : ctx.t("re-run this installer", "重新运行本安装脚本"),
       verify: ctx.t("run /openviking-memory:ov in a session", "在会话中运行 /openviking-memory:ov"),
-      uninstall: [`${sel.bin} plugin uninstall ${id}`, `${sel.bin} plugin marketplace remove ${marketplaceName(ctx.platform)}`]
+      uninstall: [`${command} plugin uninstall ${id}`, `${command} plugin marketplace remove ${marketplaceName(ctx.platform)}`]
         .join(ctx.platform.isWindows ? "; " : " && "),
     };
   },

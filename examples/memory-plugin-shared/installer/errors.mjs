@@ -2,8 +2,7 @@
  * Errors that carry the installer's outcome up to install.mjs.
  *
  * Steps throw these instead of calling process.exit, so a test can run a
- * step in-process and still see the exit code install.sh would have used
- * (installer-spec §13).
+ * step in-process and still see the exit code install.sh would have used.
  */
 
 /**
@@ -38,15 +37,16 @@ export class StepFailure extends Error {
   }
 }
 
-/** A step body that is not written yet. */
-export class NotImplementedError extends Error {
-  constructor(where) {
-    super(`Not implemented yet: ${where}`);
-    this.name = "NotImplementedError";
-    this.code = "OV_NOT_IMPLEMENTED";
-  }
-}
-
-export function notImplemented(where) {
-  throw new NotImplementedError(where);
+/**
+ * Cancel at a prompt: say what stays, then exit 0. On Windows the launcher
+ * may have installed Node.js (OPENVIKING_NODE_SOURCE) before the engine
+ * started, and a cancel does not undo that.
+ */
+export function cancelRun(ctx) {
+  const { t, platform } = ctx;
+  const nodeDir = platform.isWindows && platform.getEnv("OPENVIKING_NODE_SOURCE") ? platform.path.dirname(platform.execPath) : "";
+  ctx.info(nodeDir
+    ? t(`Cancelled; nothing else was changed (Node.js was installed in ${nodeDir}).`, `已取消，除已安装的 Node.js（${nodeDir}）外未做其他修改。`)
+    : t("Cancelled; nothing was changed.", "已取消，未做任何修改。"));
+  throw new InstallerExit(0, "", { quiet: true });
 }

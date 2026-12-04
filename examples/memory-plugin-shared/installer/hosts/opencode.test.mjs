@@ -13,6 +13,7 @@ import { createPlatform, memoryProbe } from "../platform.mjs";
 import {
   BusyDirectoryError,
   createOpencodeHost,
+  linkPluginDir,
   nodeCommandHint,
   opencodeConfigEdit,
   opencodeConfigFile,
@@ -67,7 +68,7 @@ function setup(t, { withCli = true, sourceMode = "archive", platformOs } = {}) {
     os: platformOs,
     env: { HOME: home, USERPROFILE: home, PATH: `${path.join(home, "bin")}:${path.dirname(process.execPath)}:/usr/bin:/bin` },
   });
-  // Like the real bundle, ensure() refuses in plan mode (contracts.md §3).
+  // Like the real bundle, ensure() refuses in plan mode.
   const ensure = async () => {
     if (!ctx.confirmed) throw new WriteBeforeConfirmError("download", bundle);
     return bundle;
@@ -193,6 +194,17 @@ test("replaceDir: a held win32 directory is a BusyDirectoryError and nothing was
   assert.equal(calls.filter(([op]) => op === "rename").every(([, from]) => from === dest), true);
 });
 
+test("dev mode: a held plugin directory is reported busy and nothing in it is deleted", () => {
+  const ctx = winContext();
+  const dest = `${WIN_HOME}\\.config\\opencode\\plugins\\openviking`;
+  const { fsImpl, calls } = busyFs(dest);
+  fsImpl.symlinkSync = (...args) => calls.push(["link", ...args]);
+  assert.throws(() => linkPluginDir(ctx, "D:\\src\\opencode", dest, { aside: "C:\\aside", fsImpl }),
+    (error) => error instanceof BusyDirectoryError && error.dir === dest);
+  assert.deepEqual(calls.filter(([op]) => op === "rm" || op === "link"), [["rm", "C:\\aside"]]);
+  assert.equal(quitAndRerun(ctx, "OpenCode", dest), "OpenCode is using ~\\.config\\opencode\\plugins\\openviking. Quit OpenCode and run the installer again.");
+});
+
 test("replaceDir: when the new tree cannot move in, the old one comes back", () => {
   const ctx = winContext();
   const { fsImpl, calls } = busyFs("C:\\staged");
@@ -224,10 +236,11 @@ test("replaceDir/removeDir refuse before confirm and work on a real tree", (t) =
 test("user-facing commands: PowerShell and quoted paths on win32, ~ paths and curl on POSIX", () => {
   const win = winContext();
   assert.equal(removeHint(win, [`${WIN_HOME}\\.pi\\agent\\extensions\\openviking`]),
-    `Remove-Item -Recurse -Force "${WIN_HOME}\\.pi\\agent\\extensions\\openviking"`);
-  assert.equal(nodeCommandHint(win, `${WIN_HOME}\\x.mjs`), `node "${WIN_HOME}\\x.mjs"`);
+    `Remove-Item -Recurse -Force "$env:USERPROFILE\\.pi\\agent\\extensions\\openviking"`);
+  assert.equal(nodeCommandHint(win, `${WIN_HOME}\\x.mjs`), `node "$env:USERPROFILE\\x.mjs"`);
+  assert.equal(nodeCommandHint(win, "D:\\a$b\\x.mjs"), "node 'D:\\a$b\\x.mjs'");
   assert.equal(uninstallCommand(win, "antigravity"),
-    `node "${WIN_HOME}\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness antigravity`);
+    `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness antigravity`);
 
   const posix = createContext({ platform: createPlatform({ os: "linux", env: { HOME: "/home/u", OPENVIKING_INSTALL_SITE: "https://example.test/" }, probe: memoryProbe() }), io: quiet });
   assert.equal(removeHint(posix, ["/home/u/a", "/home/u/b c"]), "rm -rf ~/a ~/b c");
@@ -239,9 +252,9 @@ test("win32 next steps for OpenCode", () => {
   const ctx = winContext({ lang: "zh" });
   const sel = { id: "opencode", paths: resolveHarnessPaths(ctx.platform, SPEC) };
   const step = createOpencodeHost({}).nextSteps(ctx, sel);
-  assert.equal(step.verify, `node "${WIN_HOME}\\.config\\opencode\\plugins\\openviking\\scripts\\ov-memory-doctor.mjs"`);
+  assert.equal(step.verify, `node "$env:USERPROFILE\\.config\\opencode\\plugins\\openviking\\scripts\\ov-memory-doctor.mjs"`);
   assert.equal(step.uninstall,
-    `Remove-Item -Recurse -Force "${WIN_HOME}\\.config\\opencode\\plugins\\openviking", "${WIN_HOME}\\.config\\opencode\\plugins\\openviking.js"，再删除 ~\\.config\\opencode\\opencode.json 中的 mcp.openviking`);
+    `Remove-Item -Recurse -Force "$env:USERPROFILE\\.config\\opencode\\plugins\\openviking", "$env:USERPROFILE\\.config\\opencode\\plugins\\openviking.js"，再删除 ~\\.config\\opencode\\opencode.json 中的 mcp.openviking`);
 });
 
 // ---- win32 decisions, for a home with a space and one with a CJK name ----
@@ -296,7 +309,7 @@ for (const home of WIN_HOMES) {
     const fresh = edit("{\n}\n");
     assert.equal(fresh.charCodeAt(0), 0x7b, "no BOM");
     assert.ok(fresh.includes(proxy), fresh);
-    // bare `node`: the plugin runs inside opencode.exe, so execPath would name OpenCode (host-opencode.md §3).
+    // bare `node`: the plugin runs inside opencode.exe, so execPath would name OpenCode.
     assert.deepEqual(JSON.parse(fresh).mcp.openviking, { type: "local", command: ["node", proxy], enabled: true, timeout: 15000 });
     assert.equal(edit(fresh), fresh, "a re-run changes nothing");
     const off = "{\n  \"mcp\": { \"openviking\": { \"type\": \"local\", \"command\": [\"x\"], \"enabled\": false } }\n}\n";
@@ -307,14 +320,14 @@ for (const home of WIN_HOMES) {
     const en = winOpencode(home, { files: ["opencode.cmd"] });
     const step = createOpencodeHost({}).nextSteps(en.ctx, en.sel);
     assert.equal(step.next, "restart OpenCode");
-    assert.equal(step.verify, `node "${home}\\.config\\opencode\\plugins\\openviking\\scripts\\ov-memory-doctor.mjs"`);
+    assert.equal(step.verify, `node "$env:USERPROFILE\\.config\\opencode\\plugins\\openviking\\scripts\\ov-memory-doctor.mjs"`);
     assert.equal(step.uninstall,
-      `Remove-Item -Recurse -Force "${home}\\.config\\opencode\\plugins\\openviking", "${home}\\.config\\opencode\\plugins\\openviking.js", then remove mcp.openviking from ~\\.config\\opencode\\opencode.json`);
+      `Remove-Item -Recurse -Force "$env:USERPROFILE\\.config\\opencode\\plugins\\openviking", "$env:USERPROFILE\\.config\\opencode\\plugins\\openviking.js", then remove mcp.openviking from ~\\.config\\opencode\\opencode.json`);
     assert.equal(quitAndRerun(en.ctx, "OpenCode", en.sel.paths.plugin),
       "OpenCode is using ~\\.config\\opencode\\plugins\\openviking. Quit OpenCode and run the installer again.");
     const zh = winOpencode(home, { files: ["opencode.cmd"], lang: "zh" });
     assert.equal(quitAndRerun(zh.ctx, "OpenCode", zh.sel.paths.plugin),
-      "OpenCode 正在使用 ~\\.config\\opencode\\plugins\\openviking。请退出 OpenCode 后重新运行安装程序。");
+      "OpenCode 正在使用 ~\\.config\\opencode\\plugins\\openviking。请退出 OpenCode 后重新运行本安装脚本。");
   });
 }
 

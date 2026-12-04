@@ -46,7 +46,7 @@ test("assemble: one host's files, no Claude/Codex packaging, no node_modules; in
   write(join(home, ".openviking", "agent-integrations", "memory-plugin-shared", "lib", "install", "old.mjs"));
   write(join(home, ".openviking", "agent-integrations", "memory-plugin-shared", "lib", "runtime.mjs"), "kept");
 
-  assert.equal(assembleAgentIntegration(ctx, "cursor", "cursor"), dest);
+  assert.equal(assembleAgentIntegration(ctx, { host: "cursor", destName: "cursor" }), dest);
   assert.deepEqual(readdirSync(join(dest, "hosts")), ["cursor"]);
   assert.ok(existsSync(join(dest, "hosts", "cursor", "rules", "r.mdc")));
   for (const gone of ["hosts/cursor/fixtures", "scripts/statusline.mjs", "hooks", ".claude-plugin", ".codex-plugin", ".mcp.json", "commands", "mods", "node_modules", "lib/node_modules", "stale.txt"]) {

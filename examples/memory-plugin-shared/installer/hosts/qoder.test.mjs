@@ -103,9 +103,9 @@ for (const home of [JANE, CJK]) {
     const { ctx, sel } = winQoder({ home, files: [nativeExe(home)] });
     const steps = qoder.nextSteps(ctx, sel);
     const runtime = `${home}\\.openviking\\agent-integrations\\qoder\\marketplace\\openviking-memory\\agent-integrations\\qoder`;
-    assert.equal(steps.verify, `node "${runtime}\\scripts\\ov-memory-doctor.mjs"`);
+    assert.equal(steps.verify, `node "$env:USERPROFILE\\.openviking\\agent-integrations\\qoder\\marketplace\\openviking-memory\\agent-integrations\\qoder\\scripts\\ov-memory-doctor.mjs"`);
     assert.equal(steps.uninstall,
-      `node "${home}\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness qoder`);
+      `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness qoder`);
   });
 }
 

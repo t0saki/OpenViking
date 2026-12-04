@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { chmodSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 import test from "node:test";
@@ -90,6 +90,23 @@ test("win32 nodeBin is a node.exe that outlives the installer's shell", () => {
   const shell = `${WIN_HOME}\\AppData\\Local\\fnm_multishells\\1234_5678`;
   const real = `${WIN_HOME}\\AppData\\Roaming\\fnm\\node-versions\\v22.11.0\\installation\\node.exe`;
   assert.equal(nodeAt(shell, { links: { [`${shell}\\node.exe`]: real } }), real);
+  // fnm's default alias, when it is that same binary, outlives the version it points at today.
+  const fnmAt = (aliasTarget, env = {}) => {
+    const base = env.FNM_DIR || `${WIN_HOME}\\AppData\\Roaming\\fnm`;
+    const alias = `${base}\\aliases\\default\\node.exe`;
+    return createPlatform({
+      os: "win32",
+      env: { USERPROFILE: WIN_HOME, PATH: shell, PATHEXT: ".EXE", ...env },
+      probe: memoryProbe({
+        files: [`${shell}\\node.exe`, ...(aliasTarget ? [alias] : [])], caseInsensitive: true, pathFlavour: win32,
+        links: { [`${shell}\\node.exe`]: real, ...(aliasTarget ? { [alias]: aliasTarget } : {}) },
+      }),
+    }).nodeBin;
+  };
+  assert.equal(fnmAt(real), `${WIN_HOME}\\AppData\\Roaming\\fnm\\aliases\\default\\node.exe`);
+  assert.equal(fnmAt(real, { FNM_DIR: "D:\\fnm" }), "D:\\fnm\\aliases\\default\\node.exe");
+  assert.equal(fnmAt(real.replace("v22.11.0", "v24.1.0")), real, "the default is another version: the shell's own");
+  assert.equal(fnmAt(null), real, "no default alias");
   // POSIX keeps `command -v node`.
   const posix = createPlatform({ os: "linux", env: { HOME: "/h", PATH: "/opt/n/bin" }, execPath: "/x/node", probe: memoryProbe({ files: ["/opt/n/bin/node"] }) });
   assert.equal(posix.nodeBin, "/opt/n/bin/node");
@@ -123,6 +140,10 @@ test("shortPath and samePath follow the OS rules", () => {
   assert.equal(p.shortPath(`c:\\users\\jane o'doe 张三\\.cursor`), "~\\.cursor");
   assert.equal(p.shortPath("D:\\x"), "D:\\x");
   assert.ok(p.samePath("\\\\?\\C:\\Users\\X\\.openviking\\m", "c:/users/x/.openviking/m/"));
+  // Rust's canonicalize gives \\?\UNC\ for a file on a share.
+  assert.ok(p.samePath("\\\\?\\UNC\\srv\\home\\.openviking\\m", "\\\\srv\\home\\.openviking\\m"));
+  assert.ok(p.samePath("\\\\.\\UNC\\srv\\home\\m", "//SRV/home/m"));
+  assert.ok(!p.samePath("\\\\?\\UNC\\srv\\home\\m", "C:\\srv\\home\\m"));
   const linux = createPlatform({ os: "linux", env: { HOME: "/home/j" } });
   assert.equal(linux.shortPath("/home/j/.cursor"), "~/.cursor");
   assert.ok(!linux.samePath("/a/B", "/a/b"));
@@ -137,15 +158,50 @@ test("npm bin dir and zip extraction per OS", () => {
   assert.deepEqual(linux.extractZipCommand("a.zip", "/o"), { command: "unzip", args: ["-q", "a.zip", "-d", "/o"] });
 });
 
-test("restrictToUser runs icacls on win32 and never throws", () => {
+test("restrictToUser grants the user's SID through System32 icacls on win32 and never throws", () => {
   const calls = [];
   const p = createPlatform({ os: "win32", env: { USERPROFILE: WIN_HOME, USERNAME: "jane" },
-    spawnSync: (cmd, args) => { calls.push([cmd, ...args]); return { status: 0 }; } });
+    spawnSync: (cmd, args) => {
+      calls.push([cmd, ...args]);
+      return cmd.endsWith("whoami.exe") ? { status: 0, stdout: '"corp\\jane","S-1-5-21-1-2-3-1001"\r\n' } : { status: 0 };
+    } });
   assert.equal(p.restrictToUser("C:\\x\\ovcli.conf"), true);
-  assert.deepEqual(calls, [["icacls", "C:\\x\\ovcli.conf", "/inheritance:r", "/grant:r", "jane:F"]]);
+  assert.deepEqual(calls, [
+    ["C:\\Windows\\System32\\whoami.exe", "/user", "/fo", "csv", "/nh"],
+    ["C:\\Windows\\System32\\icacls.exe", "C:\\x\\ovcli.conf", "/inheritance:r", "/grant:r", "*S-1-5-21-1-2-3-1001:F"],
+  ]);
+  // No SID: icacls never runs, so inheritance is never removed.
+  const noSid = [];
+  const lost = createPlatform({ os: "win32", env: { USERPROFILE: WIN_HOME, SystemRoot: "D:\\Win" },
+    spawnSync: (cmd, args) => { noSid.push([cmd, ...args]); return { status: 1, stdout: "" }; } });
+  assert.equal(lost.restrictToUser("C:\\x"), false);
+  assert.deepEqual(noSid.map(([cmd]) => cmd), ["D:\\Win\\System32\\whoami.exe"]);
   const failing = createPlatform({ os: "win32", env: { USERPROFILE: WIN_HOME, USERNAME: "jane" },
-    spawnSync: () => { throw new Error("no icacls"); } });
+    spawnSync: () => { throw new Error("no whoami"); } });
   assert.equal(failing.restrictToUser("C:\\x"), false);
+});
+
+test("writeFileAtomic keeps a symlinked file a link and keeps its mode", { skip: process.platform === "win32" }, () => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-platform-"));
+  try {
+    const p = createPlatform();
+    const real = join(dir, "dot", "config.toml");
+    mkdirSync(join(dir, "dot"));
+    writeFileSync(real, "old\n", { mode: 0o600 });
+    chmodSync(real, 0o600);
+    const link = join(dir, "config.toml");
+    symlinkSync(real, link);
+    writeFileAtomic(p, link, "new\n");
+    assert.ok(lstatSync(link).isSymbolicLink());
+    assert.equal(readFileSync(real, "utf8"), "new\n");
+    assert.equal(statSync(real).mode & 0o777, 0o600);
+    assert.deepEqual(readdirSync(join(dir, "dot")), ["config.toml"]);
+    // An explicit mode still wins.
+    writeFileAtomic(p, real, "x\n", { mode: 0o640 });
+    assert.equal(statSync(real).mode & 0o777, 0o640);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("writeFileAtomic writes without BOM, leaves no temp file", () => {

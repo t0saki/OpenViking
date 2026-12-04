@@ -6,7 +6,7 @@ import test from "node:test";
 import { createPlatform } from "../platform.mjs";
 import { EXAMPLES, WIN_HOME, linuxCtx, readCliLog } from "../hosts/support.test.mjs";
 import {
-  codebuddyRootIsSafe, installMarketplaceHost, marketplaceManifest, marketplacePaths, marketplaceRegistrations,
+  doctorCommand, installMarketplaceHost, marketplaceManifest, marketplacePaths, marketplaceRegistrations,
   renderMarketplaceHooks, uninstallCommand, uninstallMarketplaceHost, validateMarketplaceHost,
 } from "./marketplace-host.mjs";
 
@@ -31,9 +31,6 @@ test("win32 CodeBuddy: absolute forward-slash plugin path, double-quoted, no ${C
   assert.equal(hooks[0].command, `node "${root}/agent-integrations/codebuddy/scripts/hook.mjs" session-start codebuddy`);
   assert.ok(hooks.every((hook) => !hook.command.includes("${") && !hook.command.includes("\\")));
   assert.ok(hooks.some((hook) => hook.command === `node "${root}/agent-integrations/codebuddy/scripts/uri-guard.mjs" codebuddy`));
-  assert.equal(codebuddyRootIsSafe(win, pluginRoot), true);
-  const dollar = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\a$b" } });
-  assert.equal(codebuddyRootIsSafe(dollar, marketplacePaths(dollar, "codebuddy").pluginRoot), false);
 });
 
 test("win32 Qoder: exec form with args, placeholders kept, PowerShell added to the guard matcher", () => {
@@ -70,12 +67,23 @@ test("registrations carry the form each host uses on each OS", () => {
   assert.ok(marketplaceRegistrations({ host: "qoder", platform: linux, hooksText: template("qoder") }).every((reg) => reg.form === "sh"));
 });
 
-test("uninstall command: install.sh's on POSIX, the kept engine copy on win32", () => {
+test("uninstall and verify commands: install.sh's on POSIX, PowerShell-safe paths to the kept engine copy on win32", () => {
   const posixCtx = { platform: linux, paths: { engineCopy: "/x" } };
   assert.equal(uninstallCommand(posixCtx, "qoder"), "curl -fsSL https://openviking.ai/install | bash -s -- --uninstall --yes --harness qoder");
   const winCtx = { platform: win, paths: { engineCopy: `${WIN_HOME}\\.openviking\\installer` } };
   assert.equal(uninstallCommand(winCtx, "codebuddy"),
-    `node "${WIN_HOME}\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness codebuddy`);
+    'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness codebuddy');
+  assert.equal(uninstallCommand({ platform: win, state: { installCommand: "node x" } }, "qoder"), "node x --uninstall --yes --harness qoder");
+  // A `$` in the home is covered by $env:USERPROFILE; one elsewhere would be
+  // expanded inside double quotes, so that path is a single-quoted literal.
+  const dollarHome = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\a$b" } });
+  assert.equal(uninstallCommand({ platform: dollarHome }, "qoder"),
+    'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness qoder');
+  const dollarOv = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\j", OPENVIKING_HOME: "D:\\o$v`x" } });
+  assert.equal(uninstallCommand({ platform: dollarOv }, "qoder"),
+    "node 'D:\\o$v`x\\installer\\memory-plugin-shared\\installer\\install.mjs' --uninstall --yes --harness qoder");
+  assert.equal(doctorCommand(dollarOv, "C:\\Users\\j\\a$b\\d.mjs"), "node 'C:\\Users\\j\\a$b\\d.mjs'");
+  assert.equal(doctorCommand(linux, "/home/Jane O'Doe 张三/.openviking/d.mjs"), "node ~/.openviking/d.mjs");
 });
 
 test("marketplace manifest matches install.sh's", () => {

@@ -106,3 +106,36 @@ test("questions: defaults without a UI; ctx.menu and ctx.ask go to the UI", asyn
   assert.equal(await withUi.ask("Key: ", { hidden: true }), "x");
   assert.deepEqual(asked, [["menu", "Pick", 1, ["a", "b"], { quit: 1 }], ["ask", "Key: ", { hidden: true }]]);
 });
+
+test("runCli timeout on win32 ends the whole tree with taskkill and settles on exit", async () => {
+  const { EventEmitter } = await import("node:events");
+  const { PassThrough } = await import("node:stream");
+  const { win32 } = await import("node:path");
+  const { memoryProbe } = await import("./platform.mjs");
+  const killed = [];
+  const platform = createPlatform({
+    os: "win32",
+    env: { USERPROFILE: "C:\\Users\\j", SystemRoot: "C:\\Windows", PATH: "" },
+    probe: memoryProbe({ files: ["C:\\tools\\npm.exe"], caseInsensitive: true, pathFlavour: win32 }),
+    spawnSync: (cmd, args) => { killed.push([cmd, ...args]); return { status: 0 }; },
+  });
+  let child;
+  const spawnImpl = () => {
+    child = new EventEmitter();
+    child.pid = 4321;
+    child.stdout = new PassThrough();
+    child.stderr = new PassThrough();
+    child.stdin = new PassThrough();
+    child.kill = () => { throw new Error("kill() must not run before taskkill"); };
+    return child;
+  };
+  const ctx = createContext({ platform, spawnImpl, io: { stdout: { write() {} }, stderr: { write() {} } } });
+  ctx.confirm();
+  const pending = ctx.runCli("C:\\tools\\npm.exe", ["install"], { timeoutMs: 20 });
+  await new Promise((resolve) => setTimeout(resolve, 60));
+  assert.deepEqual(killed, [["C:\\Windows\\System32\\taskkill.exe", "/PID", "4321", "/T", "/F"]]);
+  // The root ends; a grandchild still holds the pipes, so 'close' never comes.
+  child.emit("exit", 1);
+  const result = await pending;
+  assert.equal(result.status, 1);
+});

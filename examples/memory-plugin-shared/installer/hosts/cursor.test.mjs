@@ -277,7 +277,7 @@ test("win32: next steps from a real run name the engine copy and the doctor, for
     const step = cursor.nextSteps(ctx, sel);
     assert.equal(step.verify, 'node "$env:USERPROFILE\\.openviking\\agent-integrations\\cursor\\scripts\\ov-memory-doctor.mjs"');
     assert.equal(step.uninstall,
-      `node "${home}\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness cursor`);
+      `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness cursor`);
     assert.equal(step.next, "restart Cursor");
   }
 });

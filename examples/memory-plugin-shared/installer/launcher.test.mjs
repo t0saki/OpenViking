@@ -337,6 +337,14 @@ test("install.ps1 asks for the Node.js the catalog names for Windows", () => {
   assert.match(readFileSync(LAUNCHER, "utf8"), new RegExp(`Node\\.js ${floor.split(".")[0]} or newer`, "u"));
 });
 
+// [Console]::Error encodes in the console code page, so Chinese would print as '?'
+// where the display language is Chinese and the system locale is not.
+test("install.ps1 writes its errors through the PowerShell host", () => {
+  const text = readFileSync(LAUNCHER, "utf8");
+  assert.doesNotMatch(text, /\[Console\]::(Error|Out)\./u);
+  assert.match(text, /function Write-Err \{[^}]*\$Host\.UI\.WriteErrorLine\(/u);
+});
+
 test("install.ps1 knows which engine flags take a value", () => {
   const text = readFileSync(LAUNCHER, "utf8");
   const block = text.match(/\$ValueFlags = @\(([^)]*)\)/u);
@@ -440,14 +448,15 @@ ConvertTo-Json -Compress -InputObject @{
     const out = await runHarness(shell, `
 $values = ConvertFrom-Json -InputObject '${JSON.stringify(values).replace(/'/gu, "''")}'
 $quoted = @($values | ForEach-Object { ConvertTo-CommandLineArg $_ })
-ConvertTo-Json -Compress -InputObject @{ line = ($quoted -join ' ') }
+# Escaped to ASCII: piped stdout is in the console code page on Windows, which cannot carry the CJK.
+'{"line":' + (ConvertTo-JsonText ($quoted -join ' ')) + '}'
 `);
     assert.deepEqual(splitWindowsCommandLine(out.line), values);
   });
 
   test(`${shell.name}: the launcher's own options and language`, { skip }, async () => {
     const out = await runHarness(shell, `
-function Opt($list, $yes, $node) { $o = Get-LauncherOptions $list $yes $node; return @{ lang = $o.Lang; yes = $o.Yes; installNode = $o.InstallNode } }
+function Opt($list, $yes, $node) { $o = Get-LauncherOptions $list $yes $node; return @{ lang = $o.Lang; yes = $o.Yes; installNode = $o.InstallNode; help = $o.Help } }
 ConvertTo-Json -Compress -Depth 4 -InputObject @{
   plain = (Opt @('--yes', '--install-node', '--lang', 'zh') '' '')
   short = (Opt @('-y') '' '')
@@ -456,20 +465,75 @@ ConvertTo-Json -Compress -Depth 4 -InputObject @{
   envOn = (Opt @() '1' 'yes')
   envOff = (Opt @() '0' '0')
   caseMatters = (Opt @('--YES') '' '')
+  help = (Opt @('--help') '' '')
+  helpShort = (Opt @('-h', '--install-node') '' '')
+  helpAsValue = (Opt @('--api-key', '-h') '' '')
   lang = @(
     (Resolve-LauncherLang 'zh' 'en' 'en-US'), (Resolve-LauncherLang 'en' 'zh_CN' 'zh-CN'), (Resolve-LauncherLang '' 'zh_CN.UTF-8' 'en-US'),
     (Resolve-LauncherLang '' '' 'zh-Hans-CN'), (Resolve-LauncherLang '' '' 'en-GB'), (Resolve-LauncherLang '' 'fr' 'zh-CN'), (Resolve-LauncherLang '' '' '')
   )
 }
 `);
-    assert.deepEqual(out.plain, { lang: "zh", yes: true, installNode: true });
-    assert.deepEqual(out.short, { lang: "", yes: true, installNode: false });
-    assert.deepEqual(out.valueNotFlag, { lang: "", yes: false, installNode: false });
-    assert.deepEqual(out.dangling, { lang: "", yes: false, installNode: false });
-    assert.deepEqual(out.envOn, { lang: "", yes: true, installNode: true });
-    assert.deepEqual(out.envOff, { lang: "", yes: false, installNode: false });
-    assert.deepEqual(out.caseMatters, { lang: "", yes: false, installNode: false });
+    assert.deepEqual(out.plain, { lang: "zh", yes: true, installNode: true, help: false });
+    assert.deepEqual(out.short, { lang: "", yes: true, installNode: false, help: false });
+    assert.deepEqual(out.valueNotFlag, { lang: "", yes: false, installNode: false, help: false });
+    assert.deepEqual(out.dangling, { lang: "", yes: false, installNode: false, help: false });
+    assert.deepEqual(out.envOn, { lang: "", yes: true, installNode: true, help: false });
+    assert.deepEqual(out.envOff, { lang: "", yes: false, installNode: false, help: false });
+    assert.deepEqual(out.caseMatters, { lang: "", yes: false, installNode: false, help: false });
+    assert.deepEqual(out.help, { lang: "", yes: false, installNode: false, help: true });
+    assert.deepEqual(out.helpShort, { lang: "", yes: false, installNode: true, help: true });
+    assert.deepEqual(out.helpAsValue, { lang: "", yes: false, installNode: false, help: false });
     assert.deepEqual(out.lang, ["zh", "en", "zh", "zh", "en", "en", "en"]);
+  });
+
+  test(`${shell.name}: the Node.js LTS is picked from index.json in the shape either PowerShell parses it into`, { skip }, async () => {
+    const index = JSON.stringify([
+      { version: "v99.0.0", lts: false, files: ["win-x64-zip"] },
+      { version: "v24.1.0", lts: "Krypton", files: ["linux-x64"] },
+      { version: "v22.9.0", lts: "Jod", files: ["win-x64-zip", "win-arm64-zip"] },
+    ]);
+    const one = JSON.stringify([{ version: "v22.9.0", lts: "Jod", files: ["win-arm64-zip"] }]);
+    const out = await runHarness(shell, `
+$index = '${index}'
+$one = '${one}'
+$native = @((Select-NodeRelease $index 'x64'), (Select-NodeRelease $index 'arm64'), (Select-NodeRelease $one 'arm64'), (Select-NodeRelease $one 'x64'))
+# Windows PowerShell 5.1 emits a top-level array as one object; 7 has -NoEnumerate for that shape.
+$whole = $native
+if ($PSVersionTable.PSVersion.Major -ge 7) {
+  function ConvertFrom-Json { param([string]$InputObject) Microsoft.PowerShell.Utility\\ConvertFrom-Json -InputObject $InputObject -NoEnumerate }
+  $whole = @((Select-NodeRelease $index 'x64'), (Select-NodeRelease $index 'arm64'), (Select-NodeRelease $one 'arm64'), (Select-NodeRelease $one 'x64'))
+}
+ConvertTo-Json -Compress -InputObject @{ native = $native; whole = $whole }
+`);
+    const expected = ["v22.9.0", "v22.9.0", "v22.9.0", null];
+    assert.deepEqual(out.native, expected);
+    assert.deepEqual(out.whole, expected);
+  });
+
+  test(`${shell.name}: winget's Node.js is looked for in the native Program Files`, { skip }, async () => {
+    // A 32-bit PowerShell on 64-bit Windows: ProgramFiles names the (x86) folder, ProgramW6432 the native one.
+    const out = await runHarness(shell, `
+function PfDir($w6432, $pf) { $env:ProgramW6432 = $w6432; $env:ProgramFiles = $pf; return (Get-ProgramFilesNodeDir) }
+ConvertTo-Json -Compress -InputObject @{
+  wow64 = (PfDir 'pf-native' 'pf-x86'); x86os = (PfDir '' 'pf-x86'); none = (PfDir '' '')
+}
+`);
+    const sep = IS_WINDOWS ? "\\" : "/";
+    assert.deepEqual(out, { wow64: `pf-native${sep}nodejs`, x86os: `pf-x86${sep}nodejs`, none: `C:\\Program Files${sep}nodejs` });
+  });
+
+  test(`${shell.name}: the system proxy's bypass list reaches NO_PROXY in the form Node.js and curl read`, { skip }, async () => {
+    const out = await runHarness(shell, `
+ConvertTo-Json -Compress -InputObject @{
+  none = (ConvertTo-NoProxy '')
+  list = (ConvertTo-NoProxy '*.corp.example; intranet;<local>;10.*;192.168.1.5;localhost;*.corp.example')
+}
+`);
+    assert.deepEqual(out, {
+      none: "localhost,127.0.0.1,::1",
+      list: "localhost,127.0.0.1,::1,.corp.example,intranet,192.168.1.5",
+    });
   });
 
   test(`${shell.name}: every message has an English and a Chinese side with the same placeholders`, { skip }, async () => {
@@ -544,7 +608,7 @@ const pick = (names) => Object.fromEntries(names.map((n) => [n, process.env[n] ?
 fs.writeFileSync(process.env.STUB_OUT, JSON.stringify({
   argv: process.argv.slice(1),
   json: process.env.OPENVIKING_INSTALL_ARGV ?? null,
-  env: pick(["OPENVIKING_DOWNLOAD_BASE", "OPENVIKING_INSTALLER_REEXEC", "OPENVIKING_NODE_SOURCE", "NODE_USE_ENV_PROXY", "HTTPS_PROXY"]),
+  env: pick(["OPENVIKING_DOWNLOAD_BASE", "OPENVIKING_INSTALLER_REEXEC", "OPENVIKING_NODE_SOURCE", "NODE_USE_ENV_PROXY", "HTTPS_PROXY", "PATH"]),
   execPath: process.execPath,
 }));
 process.exit(Number(process.env.STUB_EXIT || 0));
@@ -665,8 +729,10 @@ for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
         const env = envWith(box.env, { OPENVIKING_DOWNLOAD_BASE: `${site}/dl`, OPENVIKING_YES: "1", STUB_EXIT: "5" });
         const command = [
           "$before = @(Get-Variable).Count",
+          "$pathBefore = $env:PATH",
           `irm ${site}/install.ps1 | iex`,
           "$code = $LASTEXITCODE",
+          "if ($env:PATH -ne $pathBefore) { $code = 'PATH changed' }",
           "$leaked = @(Get-Variable -Name 'OpenViking*' -ErrorAction SilentlyContinue).Count + @(Get-Command -Name 'Invoke-Main' -ErrorAction SilentlyContinue).Count",
           "$argvLeft = [string]$env:OPENVIKING_INSTALL_ARGV",
           "Write-Output \"code=$code leaked=$leaked argv=[$argvLeft] alive=yes\"",
@@ -677,6 +743,10 @@ for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
         assert.match(result.stdout, /code=5 leaked=0 argv=\[\] alive=yes/u, "no exit: the session kept running");
         const stub = readStub(box);
         assert.deepEqual(JSON.parse(stub.json), []);
+
+        // The form the header gives for cmd and CI hands the code to the process.
+        const ci = await run(shell.file, commandArgs(`irm ${site}/install.ps1 | iex; exit $LASTEXITCODE`), { env });
+        assert.equal(ci.code, 5, ci.stdout + ci.stderr);
       });
     } finally {
       box.cleanup();
@@ -734,6 +804,40 @@ for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
       const zh = await run(shell.file, fileArgs(shell, ["--yes", "--lang", "zh"]), { env });
       assert.equal(zh.code, 1);
       assert.match(zh.stdout, /--install-node/u);
+
+      // --help is answered, as install.sh answers it before looking for Node.js.
+      for (const args of [["--help", "--lang", "en"], ["-h", "--yes", "--lang", "en"]]) {
+        const help = await run(shell.file, fileArgs(shell, args), { env });
+        assert.equal(help.code, 0, help.stdout + help.stderr);
+        assert.match(help.stdout, /The full option list comes from the installer/u);
+        assert.match(help.stdout, /OPENVIKING_INSTALL_NODE/u);
+        assert.match(help.stdout, /--install-node/u);
+      }
+      assert.ok(!existsSync(path.join(box.home, "AppData", "Local", "OpenViking")), "nothing installed");
+    } finally {
+      box.cleanup();
+    }
+  });
+}
+
+for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
+  // A node.exe that says v18 comes first on PATH: the engine must still see the
+  // one the launcher chose first, since it writes hook commands for PATH's node.
+  test(`${shell.name}: the engine runs with the chosen Node.js first on PATH`, { skip: IS_WINDOWS ? "a stand-in old node.exe is a shell script" : NO_SHELL }, async () => {
+    const box = sandbox();
+    const old = path.join(box.root, "old-node");
+    try {
+      mkdirSync(old);
+      writeFileSync(path.join(old, "node.exe"), "#!/bin/sh\necho v18.20.0\n", { mode: 0o755 });
+      await withServer({ "/dl/memory-plugin-shared/installer.zip": stubZip() }, async (site) => {
+        const env = envWith(box.env, { OPENVIKING_DOWNLOAD_BASE: `${site}/dl`, STUB_EXIT: "0", PATH: `${old}:${box.env.PATH}` });
+        const result = await run(shell.file, fileArgs(shell, ["--yes"]), { env });
+        assert.equal(result.code, 0, result.stdout + result.stderr);
+        const entries = readStub(box).env.PATH.split(path.delimiter);
+        assert.equal(entries[0], box.bin);
+        // The rest is the PATH as it was (pwsh puts its own directory first), old node and all.
+        assert.ok(entries.indexOf(old) > 0 && entries.indexOf(old) < entries.lastIndexOf(box.bin), entries.join(path.delimiter));
+      });
     } finally {
       box.cleanup();
     }
@@ -832,8 +936,9 @@ for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
     }
   });
 
-  // The real engine: needs the staged plugin bundle (testing/staged-bundle.mjs)
-  // and the fake agent CLIs (testing/fake-cli.mjs).
+  // The real engine: needs the staged plugin bundle (testing/staged-bundle.mjs;
+  // CI stages it beforehand, with Git Bash, and names it in
+  // OPENVIKING_TEST_BUNDLE_DIR) and the fake agent CLIs (testing/fake-cli.mjs).
   test(`${shell.name}: a real install and uninstall through the launcher writes BOM-free JSON and cleans up`, { skip: WINDOWS_ONLY }, async (t) => {
     let staged;
     let fakes;

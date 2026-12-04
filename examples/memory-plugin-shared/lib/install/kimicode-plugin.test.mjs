@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { execFile } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -10,8 +10,12 @@ import { fileURLToPath } from "node:url";
 const script = fileURLToPath(new URL("./kimicode-plugin.mjs", import.meta.url));
 
 function run(...args) {
+  return runWith([], ...args);
+}
+
+function runWith(nodeArgs, ...args) {
   return new Promise((resolve) => {
-    execFile(process.execPath, [script, ...args], (error, stdout, stderr) => {
+    execFile(process.execPath, [...nodeArgs, script, ...args], (error, stdout, stderr) => {
       resolve({ code: error?.code || 0, stdout, stderr });
     });
   });
@@ -97,5 +101,38 @@ test("a registry write failure restores the previous managed copy", async () => 
 
   assert.notEqual(result.code, 0);
   assert.equal(await readFile(join(installed, "marker"), "utf8"), "old");
+  assert.equal(await readFile(registry, "utf8"), originalRegistry);
+});
+
+test("an install that cannot move the current copy aside leaves it and the registry as they were", async () => {
+  const root = await mkdtemp(join(tmpdir(), "ov-kimi-held-"));
+  const source = join(root, "source");
+  const home = join(root, "home");
+  const managed = join(home, "plugins", "managed");
+  const installed = join(managed, "openviking-memory");
+  await mkdir(source, { recursive: true });
+  await mkdir(installed, { recursive: true });
+  await writeFile(join(source, "kimi.plugin.json"), JSON.stringify({ name: "openviking-memory" }));
+  await writeFile(join(installed, "kimi.plugin.json"), JSON.stringify({ name: "openviking-memory", old: true }));
+  const registry = join(home, "plugins", "installed.json");
+  const originalRegistry = JSON.stringify({ version: 1, plugins: [{ id: "openviking-memory", root: installed, enabled: true }] });
+  await writeFile(registry, originalRegistry);
+  // What Windows does while Kimi's MCP proxy runs in the plugin directory: the rename aside is refused.
+  const preload = join(root, "held.cjs");
+  await writeFile(preload, `const fsp = require("node:fs/promises");
+const rename = fsp.rename;
+fsp.rename = async (from, to) => {
+  if (String(to).endsWith("-previous")) throw Object.assign(new Error("EBUSY: resource busy or locked, rename"), { code: "EBUSY" });
+  return rename(from, to);
+};
+require("node:module").syncBuiltinESMExports();
+`);
+
+  const result = await runWith(["--require", preload], "install", home, source);
+
+  assert.notEqual(result.code, 0);
+  assert.match(result.stderr, /EBUSY/u);
+  assert.equal(JSON.parse(await readFile(join(installed, "kimi.plugin.json"), "utf8")).old, true);
+  assert.deepEqual(await readdir(managed), ["openviking-memory"], "no staging copy left behind");
   assert.equal(await readFile(registry, "utf8"), originalRegistry);
 });

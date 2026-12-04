@@ -92,24 +92,25 @@ export async function readHookInput() {
 }
 
 /**
- * The session's working directory. On Windows it is canonicalized (stored
- * case, upper-case drive letter) so a host that sends `c:\x` and the MCP
- * proxy that sees `C:\x` derive the same ids; elsewhere it is passed through.
+ * The session's working directory, spelled as the host sent it. Bypass
+ * patterns and the pre-git peer id match that spelling; whatever is derived
+ * from it as an id canonicalizes it there (`canonicalCwd`, and the workspace
+ * identity), so `c:\x` from a VS Code-family host and `C:\x` from the MCP
+ * proxy still meet.
  */
-export function resolveAgentCwd(input = {}, { platform = process.platform, realpath } = {}) {
+export function resolveAgentCwd(input = {}) {
   const workspaceRoots = Array.isArray(input.workspace_roots)
     ? input.workspace_roots
     : Array.isArray(input.workspaceRoots) ? input.workspaceRoots : [];
-  const cwd = String(
+  return String(
     input.cwd
       || workspaceRoots.find((value) => typeof value === "string" && value.trim())
       || process.env.CURSOR_PROJECT_DIR
       || process.cwd(),
   );
-  return canonicalCwd(cwd, realpath ? { platform, realpath } : { platform });
 }
 
-export function resolveNativeSessionId(input = {}) {
+export function resolveNativeSessionId(input = {}, { platform = process.platform, realpath } = {}) {
   const direct = input.conversation_id || input.session_id || input.sessionId || input.generation_id;
   if (direct) return safePart(direct);
   const transcript = input.transcript_path || input.transcriptPath;
@@ -117,7 +118,7 @@ export function resolveNativeSessionId(input = {}) {
     const match = String(transcript).match(/([0-9a-f]{8}-[0-9a-f-]{20,})/i);
     return safePart(match?.[1] || stableHash(transcript).slice(0, 24));
   }
-  const cwd = resolveAgentCwd(input);
+  const cwd = canonicalCwd(resolveAgentCwd(input), realpath ? { platform, realpath } : { platform });
   return `cwd-${stableHash(cwd).slice(0, 20)}`;
 }
 

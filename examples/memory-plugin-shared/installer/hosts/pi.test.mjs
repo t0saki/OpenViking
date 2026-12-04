@@ -141,8 +141,8 @@ test("win32 paths and next steps", () => {
   const sel = { id: "pi", paths: resolveHarnessPaths(platform, SPEC) };
   assert.equal(sel.paths.extension, `${home}\\.pi\\agent\\extensions\\openviking`);
   const step = createPiHost().nextSteps(ctx, sel);
-  assert.equal(step.uninstall, `Remove-Item -Recurse -Force "${home}\\.pi\\agent\\extensions\\openviking"`);
-  assert.equal(step.verify, `node "${home}\\.pi\\agent\\extensions\\openviking\\scripts\\ov-memory-doctor.mjs"`);
+  assert.equal(step.uninstall, `Remove-Item -Recurse -Force "$env:USERPROFILE\\.pi\\agent\\extensions\\openviking"`);
+  assert.equal(step.verify, `node "$env:USERPROFILE\\.pi\\agent\\extensions\\openviking\\scripts\\ov-memory-doctor.mjs"`);
 });
 
 test("a leftover <dest>.tmp from an interrupted install.sh is removed, since pi would load it", async (t) => {
@@ -156,7 +156,7 @@ test("a leftover <dest>.tmp from an interrupted install.sh is removed, since pi 
 });
 
 // ---------------------------------------------------------------------------
-// win32, exercised on any OS through an injected platform (host-pi.md §4).
+// win32, exercised on any OS through an injected platform.
 
 const WIN_HOMES = ["C:\\Users\\Jane Doe", "C:\\Users\\张三"];
 const WIN_NODE = "C:\\Program Files\\nodejs\\node.exe";
@@ -200,8 +200,8 @@ for (const home of WIN_HOMES) {
     host.plan(ctx, sel);
     assert.deepEqual(ctx.records.plan.map((entry) => entry.paths), [[dest]]);
     const step = host.nextSteps(ctx, sel);
-    assert.equal(step.verify, `node "${dest}\\scripts\\ov-memory-doctor.mjs"`);
-    assert.equal(step.uninstall, `Remove-Item -Recurse -Force "${dest}"`);
+    assert.equal(step.verify, `node "$env:USERPROFILE\\.pi\\agent\\extensions\\openviking\\scripts\\ov-memory-doctor.mjs"`);
+    assert.equal(step.uninstall, `Remove-Item -Recurse -Force "$env:USERPROFILE\\.pi\\agent\\extensions\\openviking"`);
     assert.equal(step.next, "restart pi");
   });
 
@@ -213,7 +213,7 @@ for (const home of WIN_HOMES) {
         `${dest}\\shared\\recall-core.mjs`,
         `${dest}\\shared\\mcp-proxy-config.mjs`,
       ],
-      // pi stores the path it was given; on Windows that has backslashes (host-pi.md §5).
+      // pi stores the path it was given; on Windows that has backslashes.
       answer: (argv) => (/\blist\b/u.test(argv.join(" ")) ? { stdout: `User packages:\n  ${dest}\n` } : {}),
     });
     const result = await host.validate(ctx, sel);

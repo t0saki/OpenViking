@@ -10,15 +10,20 @@
  * assemble_agent_integration :2798-2821, which refreshes no shared runtime).
  *
  * POSIX output is byte-identical to install.sh: hooks/hooks.json is copied
- * verbatim. On win32 it is rendered for the platform at install time
- * (build-spec §4): CodeBuddy gets the absolute plugin path, because it turns
- * ${CODEBUDDY_PLUGIN_ROOT} into an MSYS `/c/...` path that node cannot open
- * (host-codebuddy.md §2); Qoder gets the exec form with `args`, which runs
- * without Git Bash (host-qoder.md §2).
+ * verbatim. On win32 it is rendered for the platform at install time:
+ * CodeBuddy gets the absolute plugin path, because it turns
+ * ${CODEBUDDY_PLUGIN_ROOT} into an MSYS `/c/...` path that node cannot open;
+ * Qoder gets the exec form with `args`, which runs without Git Bash.
  */
 
-import { DEFAULT_INSTALL_SITE, PLUGIN_NAME, VERSION_FLOORS } from "../catalog.mjs";
-import { isDoubleQuoteSafe, powershellArg, renderMarketplaceHooks as renderHooksForOs } from "../../lib/install/registrations.mjs";
+import { installSite } from "../bundle.mjs";
+import { PLUGIN_NAME, VERSION_FLOORS } from "../catalog.mjs";
+import { StepFailure } from "../errors.mjs";
+import { installCommand, nodeCommand } from "../self-copy.mjs";
+import {
+  marketplacePluginRegistrations, powershellArg, renderMarketplaceHooks as renderHooksForOs, renderMarketplaceManifest,
+} from "../../lib/install/registrations.mjs";
+import { copyAgentIntegration } from "./agent-integration.mjs";
 
 export const MARKETPLACE_NAME = "openviking";
 export const PLUGIN_ID = `${PLUGIN_NAME}@${MARKETPLACE_NAME}`;
@@ -43,32 +48,7 @@ export function marketplacePaths(platform, host) {
 
 /** The marketplace manifest install.sh writes (install.sh:3426-3439), as text. */
 export function marketplaceManifest(label, version) {
-  return `${JSON.stringify({
-    name: MARKETPLACE_NAME,
-    description: `OpenViking plugins for ${label} (managed by the OpenViking installer).`,
-    owner: { name: "OpenViking" },
-    plugins: [{
-      name: PLUGIN_NAME,
-      description: `Persistent context for ${label}, powered by OpenViking.`,
-      version,
-      source: `./${PLUGIN_NAME}`,
-      category: "productivity",
-    }],
-  }, null, 2)}\n`;
-}
-
-/** Whether a CodeBuddy plugin root can go into a double-quoted hook command (the renderer's own rule). */
-export function codebuddyRootIsSafe(platform, pluginRoot) {
-  return isDoubleQuoteSafe(platform.configPath(pluginRoot));
-}
-
-function eachHook(config, visit) {
-  for (const [event, groups] of Object.entries(config.hooks || {})) {
-    if (!Array.isArray(groups)) continue;
-    for (const group of groups) {
-      for (const hook of group?.hooks || []) visit(hook, event, group);
-    }
-  }
+  return `${JSON.stringify(renderMarketplaceManifest({ label, version }), null, 2)}\n`;
 }
 
 /**
@@ -77,12 +57,12 @@ function eachHook(config, visit) {
  * POSIX: the template text itself, unchanged (install.sh:3414 copies it).
  * win32:
  *  - codebuddy: `node "<abs forward-slash plugin root>/agent-integrations/codebuddy/scripts/hook.mjs" <event> codebuddy`,
- *    valid in Git Bash and in PowerShell (host-codebuddy.md §2). The caller
- *    refuses a root that codebuddyRootIsSafe() rejects.
+ *    valid in Git Bash and in PowerShell. The caller (hosts/codebuddy.mjs
+ *    pluginRootIsSafe) refuses a root the renderer rejects.
  *  - qoder: `{command: "node", args: [...]}` when `qoderExec` (Qoder >= the
  *    hook-args floor), placeholders kept for Qoder to substitute natively;
  *    otherwise the template's shell string. The PreToolUse guard matcher gains
- *    `PowerShell`, the shell tool Qoder offers without Git Bash (host-qoder.md §5).
+ *    `PowerShell`, the shell tool Qoder offers without Git Bash.
  *
  * @param {string} template  text of hosts/<host>/hooks.json
  * @param {{host: "codebuddy"|"qoder", platform: object, pluginRoot: string, qoderExec?: boolean}} options
@@ -98,54 +78,28 @@ export function renderMarketplaceHooks(template, { host, platform, pluginRoot, q
 
 /**
  * The registrations a staged marketplace plugin carries, as host-shell.mjs
- * runs them: hooks from the rendered hooks.json, the MCP server from .mcp.json.
- *
- * `form` is the shell the host uses on this OS: POSIX `sh`; win32 CodeBuddy
- * without Git Bash `powershell` (host-codebuddy.md §2), Qoder `exec` for the
- * args form and `sh` (its Git Bash) for a shell string (host-qoder.md §2).
+ * runs them: hooks from the rendered hooks.json, the MCP server from .mcp.json
+ * (the renderer the registration goldens pin).
  */
 export function marketplaceRegistrations({ host, platform, hooksText, mcpText }) {
-  const out = [];
-  const hooks = JSON.parse(hooksText);
-  eachHook(hooks, (hook, event, group) => {
-    const exec = Array.isArray(hook.args);
-    const form = exec ? "exec" : platform.isWindows && host === "codebuddy" ? "powershell" : "sh";
-    out.push({
-      host, client: host, role: "hook", event,
-      ...(group.matcher ? { matcher: group.matcher } : {}),
-      form, command: hook.command,
-      ...(exec ? { args: hook.args } : {}),
-      ...(hook.timeout ? { timeoutMs: hook.timeout * 1000 } : {}),
-    });
+  return marketplacePluginRegistrations({
+    host, os: platform.os, hooks: JSON.parse(hooksText), mcp: mcpText ? JSON.parse(mcpText) : null,
   });
-  if (mcpText) {
-    for (const server of Object.values(JSON.parse(mcpText).mcpServers || {})) {
-      out.push({ host, client: host, role: "mcp", event: "", form: "exec", command: server.command, args: server.args || [], ...(server.env ? { env: server.env } : {}) });
-    }
-  }
-  return out;
 }
 
 /**
- * The documented uninstall command for a config-driven host.
- * POSIX: install.sh's `$INSTALL_COMMAND --uninstall --yes --harness <h>`
- * (install.sh:121-123, 4182). win32: the engine copy kept under
- * <ovHome>/installer (contracts §10).
+ * The documented uninstall command for a config-driven host: the run's
+ * install command (install.sh:121-123, 4182; on win32 the engine copy kept
+ * under <ovHome>/installer) and `--uninstall --yes --harness <h>`.
  */
 export function uninstallCommand(ctx, harness) {
-  if (typeof ctx.uninstallCommand === "function") return ctx.uninstallCommand(harness);
-  const { platform } = ctx;
-  if (platform.isWindows) {
-    const entry = platform.path.join(ctx.paths.engineCopy, "memory-plugin-shared", "installer", "install.mjs");
-    return `node "${entry}" --uninstall --yes --harness ${harness}`;
-  }
-  const site = (platform.getEnv("OPENVIKING_INSTALL_SITE") || DEFAULT_INSTALL_SITE).replace(/\/$/u, "");
-  return `curl -fsSL ${site}/install | bash -s -- --uninstall --yes --harness ${harness}`;
+  const base = ctx.state?.installCommand || installCommand(ctx.platform, installSite(ctx.platform));
+  return `${base} --uninstall --yes --harness ${harness}`;
 }
 
-/** `node <doctor>` as the user types it: `~` on POSIX; a quoted full path on win32, where PowerShell does not expand `~` for node. */
+/** `node <doctor>` as the user types it (self-copy.mjs commandPath). */
 export function doctorCommand(platform, script) {
-  return platform.isWindows ? `node "${script}"` : `node ${platform.shortPath(script)}`;
+  return nodeCommand(platform, script);
 }
 
 /** The staging directory's suffix: install.sh uses its pid (`$$`). */
@@ -160,39 +114,6 @@ function stagingSuffix() {
 const ok = (result) => result.status === 0;
 
 /**
- * Copy <bundle>/agent-hook-plugin to `dest` for one host (install.sh:2766-2793):
- * no node_modules/.git, no other hosts, no fixtures, none of the Claude/Codex packaging.
- */
-export function copyAgentIntegration(ctx, { bundleRoot, host, dest }) {
-  const { path, probe } = ctx.platform;
-  const source = path.join(bundleRoot, "agent-hook-plugin");
-  if (!probe.isDirectory(source)) {
-    ctx.error(`${ctx.t("Agent integration sources not found:", "未找到 Agent 接入源码：")} agent-hook-plugin`);
-    return null;
-  }
-  const tmp = `${dest}.tmp`;
-  ctx.remove(tmp);
-  ctx.mkdir(tmp);
-  const skip = new Set(["node_modules", ".git"]);
-  ctx.copyDir(source, tmp, { filter: (file) => !skip.has(path.basename(file)) });
-  const hostsDir = path.join(tmp, "hosts");
-  for (const name of probe.isDirectory(hostsDir) ? probe.readdir(hostsDir) : []) {
-    const entry = path.join(hostsDir, name);
-    if (name !== host && probe.isDirectory(entry)) ctx.remove(entry);
-  }
-  ctx.remove(path.join(hostsDir, host, "fixtures"));
-  for (const name of [".claude-plugin", ".codex-plugin", ".mcp.json", "hooks", "commands", "mods", "scripts/statusline.mjs"]) {
-    ctx.remove(path.join(tmp, ...name.split("/")));
-  }
-  const record = path.join(dest, "integration.json");
-  if (probe.isFile(record)) ctx.copyDir(record, path.join(tmp, "integration.json"));
-  ctx.remove(dest);
-  ctx.mkdir(path.dirname(dest));
-  ctx.swapDir(tmp, dest);
-  return dest;
-}
-
-/**
  * Stage the marketplace into a fresh directory and return it
  * (install.sh:3392-3440), or null after an error was printed.
  */
@@ -202,8 +123,14 @@ export async function stageMarketplace(ctx, { host, label, bundleRoot, finalPlug
   ctx.remove(bundle);
   ctx.mkdir(bundle);
   const fail = () => { ctx.remove(bundle); return null; };
-  let root = copyAgentIntegration(ctx, { bundleRoot, host, dest: path.join(bundle, "agent-integrations", host) });
-  if (!root) return fail();
+  const source = path.join(bundleRoot, "agent-hook-plugin");
+  let root;
+  try {
+    root = copyAgentIntegration(ctx, host, host, path.join(bundle, "agent-integrations", host), probe.isDirectory(source) ? source : null);
+  } catch (error) {
+    if (error instanceof StepFailure) return fail();
+    throw error;
+  }
   for (const name of ["README.md", "README_CN.md", "DESIGN.md", "plugin.json"]) ctx.remove(path.join(root, name));
   // The host's modules stay where they are; its config files move into the layout the host reads.
   const config = path.join(bundle, `${host}-config`);
@@ -251,13 +178,6 @@ export async function installMarketplaceHost(ctx, { host, clis, qoderExec = true
   const { label, sub } = MARKETPLACE_HOSTS[host];
   const { path } = ctx.platform;
   const final = marketplacePaths(ctx.platform, host);
-  if (host === "codebuddy" && ctx.platform.isWindows && !codebuddyRootIsSafe(ctx.platform, final.pluginRoot)) {
-    ctx.notDone(ctx.t(
-      `${label} runs its hooks through a shell, so its plugin path cannot contain ", \` or $: ${final.pluginRoot}. Set OPENVIKING_HOME to a folder without them and re-run this installer.`,
-      `${label} 通过 shell 运行 hook，插件路径中不能含有 "、\` 或 $：${final.pluginRoot}。请把 OPENVIKING_HOME 设为不含这些字符的目录后重新运行本安装脚本。`,
-    ));
-    return { status: "skipped" };
-  }
   const bundleRoot = await ctx.bundle.ensure();
   const staged = await stageMarketplace(ctx, { host, label, bundleRoot, finalPluginRoot: final.pluginRoot, qoderExec });
   if (!staged) return { status: "failed", fatal: true };

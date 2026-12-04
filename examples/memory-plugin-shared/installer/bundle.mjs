@@ -238,7 +238,7 @@ export async function fetchArchive(ctx, url, dest, need, sha256 = "", { get = ht
 }
 
 /**
- * The plugin bundle as the steps see it (contracts §3): `ensure()` fetches
+ * The plugin bundle as the steps see it: `ensure()` fetches
  * it once after the confirmation (archive) or returns `<checkout>/examples`
  * (dev).
  *

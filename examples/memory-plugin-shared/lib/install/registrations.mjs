@@ -49,7 +49,7 @@ export class UnsafePathError extends Error {
 const isWindows = (os) => os === "win32";
 const pathFor = (os) => (isWindows(os) ? path.win32 : path.posix);
 
-/** A path as written into a host's config: forward slashes on win32 (contracts.md §2). */
+/** A path as written into a host's config: forward slashes on win32. */
 export function configPath(os, file) {
   return isWindows(os) ? String(file).replaceAll("\\", "/") : file;
 }
@@ -116,14 +116,17 @@ export function parseHookTemplate(command, clientId) {
 /**
  * How `kind`'s hooks are written on win32.
  * - cursor, trae: the hosts run `command` in PowerShell and have no other
- *   field (host-cursor.md §2, host-trae.md §2).
- * - copilot: the exec form runs without a shell (host-copilot.md §2).
- * - zcode: the `process` runner spawns argv without a shell (host-zcode.md §2).
+ *   field (https://docs.grok.com/build/agents-window/hooks,
+ *   https://docs.trae.ai/ide/hook-configuration-reference).
+ * - copilot: the exec form runs without a shell
+ *   (https://docs.github.com/en/copilot/reference/hooks-configuration).
+ * - zcode: the `process` runner spawns argv without a shell (ZCode
+ *   adapters/src/exec/execution-command.ts:121-132).
  */
 const WIN32_HOOK_STYLE = { cursor: "powershell", trae: "powershell", copilot: "exec", zcode: "process" };
 
 // Cursor fails open on a timeout, and PowerShell plus a cold Node start can
-// exceed its 5-second budget on Windows (host-cursor.md §5.5, build-spec §4).
+// exceed its 5-second budget on Windows (https://docs.grok.com/build/agents-window/hooks).
 // Every budget below 15 s is raised, so the 10-second observers get the same room.
 const CURSOR_WIN32_MIN_TIMEOUT = 15;
 
@@ -154,7 +157,7 @@ function renderJsonHookHandler(handler, ctx) {
   }
   if (style === "process") {
     // The process runner has no `timeout` (seconds) and no `env`: timeoutMs only
-    // (host-zcode.md §2, ZCode contracts hooks/index.ts:393-401).
+    // (ZCode contracts/src/hooks/index.ts:393-401).
     const { type: _type, command: _command, timeout, ...rest } = handler;
     return {
       type: "process",
@@ -186,10 +189,9 @@ function replaceKey(value, key, replacement) {
  * The PowerShell literal Cursor and TRAE run: `& <node> <script> <args>`.
  *
  * No env prefix and no trailing `# ...`: Cursor pastes the command inside
- * `& { $input | <command> }`, so a comment would swallow the closing brace
- * (host-cursor.md §2). A path under the profile is named through
- * `$env:USERPROFILE`, so a user name with a space, an apostrophe or CJK never
- * appears in the literal (build-spec §4). Node is always pinned: a node.exe
+ * `& { $input | <command> }`, so a comment would swallow the closing brace.
+ * A path under the profile is named through `$env:USERPROFILE`, so a user name
+ * with a space, an apostrophe or CJK never appears in the literal. Node is always pinned: a node.exe
  * under the profile (fnm, a hand-unpacked zip) is often on PATH only in the
  * shell that ran the installer, not in the one the GUI host starts.
  */
@@ -277,10 +279,10 @@ export function claudeStatuslineLauncher(pluginId = DEFAULT_PLUGIN_ID) {
  * The status line command and, on win32, the launcher file it runs.
  *
  * POSIX keeps `node -e '<script>' '<plugin id>'`. Windows PowerShell 5.1
- * strips the double quotes inside that script when it hands it to node.exe
- * (host-claude-code.md §4), so on win32 the same lookup lives in a file and
- * the command only names it. Claude runs the status line in Git Bash or in
- * PowerShell, so the path is double-quoted with forward slashes, valid in both;
+ * strips the double quotes inside that script when it hands it to node.exe,
+ * so on win32 the same lookup lives in a file and the command only names it.
+ * Claude runs the status line in Git Bash or in PowerShell
+ * (https://code.claude.com/docs/en/statusline), so the path is double-quoted with forward slashes, valid in both;
  * a path that would expand inside double quotes is refused.
  */
 export function renderClaudeStatusline({ os = "linux", ovHome, pluginId = DEFAULT_PLUGIN_ID }) {
@@ -332,11 +334,12 @@ function mapHandlers(hooks, fn) {
  * POSIX: the template, verbatim (install.sh copies it).
  * win32 CodeBuddy: CodeBuddy turns `${CODEBUDDY_PLUGIN_ROOT}` into an MSYS
  * `/c/...` path whatever shell runs the hook, which node.exe cannot open
- * without Git Bash (host-codebuddy.md §2), so the absolute path is written at
+ * without Git Bash, so the absolute path is written at
  * install time, double-quoted with forward slashes: valid in Git Bash and in
  * PowerShell, the two shells CodeBuddy picks from.
- * win32 Qoder: the shell form needs Git Bash, the exec form (`args`) does not
- * (host-qoder.md §2); `exec: false` keeps the shell form for a qodercli below
+ * win32 Qoder: the shell form needs Git Bash (https://changelog.qoder.com/cli,
+ * 0.1.32), the exec form (`args`) does not (https://docs.qoder.com/cli/hooks);
+ * `exec: false` keeps the shell form for a qodercli below
  * the exec floor. Without Git Bash Qoder offers a PowerShell tool in place of
  * Bash, so the URI guard's matcher names it too.
  */
@@ -394,7 +397,7 @@ export function windowsFileUrl(file) {
  * The launcher Antigravity runs on win32 in place of the runtime script.
  *
  * Antigravity hands the command to cmd.exe with the plugin directory as cwd
- * and has no env field (host-antigravity.md §2), so `node ./scripts/hook.mjs`
+ * and has no env field (https://antigravity.google/docs/build-plugins.md), so `node ./scripts/hook.mjs`
  * runs this file: it names the integration the way the POSIX env prefix does,
  * then imports the installed script by file URL so no path reaches a shell.
  * The detached writer re-runs process.argv[1], which is this file, so it gets
@@ -434,7 +437,7 @@ export function renderAntigravityPlugin({ os = "linux", root, nodeBin, version, 
     }
     launchers[match[1]] = antigravityLauncher({ target: path.win32.join(root, match[1]), version });
     // A quoted node path reaches cmd.exe intact only from agy 1.5.8 / app
-    // 2.33.0 on (host-antigravity.md §2), so a bare `node` is the default.
+    // 2.33.0 on (https://antigravity.google/docs/changelog.md), so a bare `node` is the default.
     const node = bareNode ? "node" : `"${configPath(os, nodeBin)}"`;
     return `${node} ./${match[1]}${args}`;
   };
@@ -462,10 +465,12 @@ export function renderAntigravityPlugin({ os = "linux", root, nodeBin, version, 
 /**
  * The shell (or no shell) each host runs a string command through, per OS.
  * POSIX hosts use sh; on win32: Claude PowerShell with -EncodedCommand when Git
- * Bash is absent (host-claude-code.md §2), Codex PowerShell -Command
- * (host-codex.md §2), Kimi and Antigravity cmd.exe (host-kimicode.md §2,
- * host-antigravity.md §2), Cursor and TRAE PowerShell, CodeBuddy PowerShell
- * when Git Bash is absent (host-codebuddy.md §2), Qoder's shell form Git Bash.
+ * Bash is absent (https://code.claude.com/docs/en/hooks), Codex PowerShell
+ * -Command (codex-rs core/src/shell.rs:34-42), Kimi cmd.exe (it spawns with
+ * `shell: true`, https://nodejs.org/api/child_process.html#default-windows-shell),
+ * Antigravity cmd.exe (https://antigravity.google/docs/changelog.md, CLI 1.5.8),
+ * Cursor and TRAE PowerShell, CodeBuddy PowerShell when Git Bash is absent,
+ * Qoder's shell form Git Bash.
  */
 const STRING_FORMS = {
   claude: { posix: "claude-shell", win32: "claude-shell" },
@@ -478,7 +483,7 @@ const STRING_FORMS = {
   codebuddy: { posix: "sh", win32: "powershell" },
   qoder: { posix: "sh", win32: "sh" },
   copilot: { posix: "sh", win32: "sh" },
-  // ZCode's command runner goes through %ComSpec% (host-zcode.md §2); on win32 every hook uses the process form.
+  // ZCode's command runner goes through %ComSpec% (ZCode core/src/hooks/configured-runner-callback.ts:27-44); on win32 every hook uses the process form.
   zcode: { posix: "sh", win32: "cmd" },
 };
 
@@ -530,6 +535,18 @@ function mcpRegistration(server, { host, client, cwd, rootVar }) {
     args: server.args || [], env: server.env, cwd: server.cwd !== undefined && rootVar ? `\${${rootVar}}/${server.cwd}` : cwd, rootVar })];
 }
 
+/**
+ * The registrations of a CodeBuddy or Qoder marketplace plugin: its rendered
+ * hooks.json (renderMarketplaceHooks) and .mcp.json, as the host runs them.
+ */
+export function marketplacePluginRegistrations({ host, client = host, os = "linux", hooks, mcp }) {
+  const rootVar = ROOT_VARS[host];
+  return [
+    ...hookRegistrations(hooks?.hooks, { host, client, os, rootVar }),
+    ...mcpRegistration(mcp?.mcpServers?.openviking, { host, client, rootVar }),
+  ];
+}
+
 /** Install.sh's default locations, for the paths a registration embeds or runs in. */
 function defaults(host, { os, home, ovHome, clientId }) {
   const p = pathFor(os);
@@ -571,7 +588,7 @@ const MARKETPLACE_LABEL = { codebuddy: "CodeBuddy Code", qoder: "Qoder CLI" };
  */
 export function renderHost(options) {
   const { os = "linux", home, nodeBin, version } = options;
-  // contracts.md §6 names a host by `kind` + `clientId`; the catalog by `host`.
+  // A caller names a host by `kind` + `clientId`; the catalog by `host`.
   const host = options.host || (options.clientId === "claude-code" ? "claude" : options.clientId) || options.kind;
   const clientId = host === "claude" ? "claude-code" : host;
   const d = defaults(host, { os, home, ovHome: options.ovHome, clientId });
@@ -625,7 +642,7 @@ export function renderHost(options) {
 
   if (host === "kimicode") {
     // Kimi runs plugin hooks and MCP with the plugin root as cwd, and the same
-    // `node ./...` literal runs under cmd.exe and sh (host-kimicode.md §2-§3).
+    // `node ./...` literal runs under cmd.exe and sh.
     const manifest = readTemplate(templateRoot, "hosts", "kimicode", "kimi.plugin.json");
     const cwd = options.pluginDir || d.kimiPluginDir;
     const registrations = [];
@@ -644,9 +661,7 @@ export function renderHost(options) {
       template: readTemplate(templateRoot, "hosts", host, "hooks.json") });
     const pluginMcp = readTemplate(templateRoot, "hosts", host, ".mcp.json");
     const marketplace = renderMarketplaceManifest({ label: MARKETPLACE_LABEL[host], version });
-    const rootVar = ROOT_VARS[host];
-    const registrations = hookRegistrations(pluginHooks.hooks, { host, client: clientId, os, rootVar });
-    registrations.push(...mcpRegistration(pluginMcp.mcpServers?.openviking, { host, client: clientId, rootVar }));
+    const registrations = marketplacePluginRegistrations({ host, client: clientId, os, hooks: pluginHooks, mcp: pluginMcp });
     return { files: { pluginHooks, pluginMcp, marketplace }, registrations };
   }
 
@@ -668,8 +683,7 @@ export function renderHost(options) {
 
   if (host === "opencode") {
     // In-process plugin; the MCP entry keeps a bare `node`, because the plugin
-    // runs inside opencode.exe and process.execPath would be OpenCode itself
-    // (host-opencode.md §3).
+    // runs inside opencode.exe and process.execPath would be OpenCode itself.
     const proxy = configPath(os, p.join(options.pluginDir || p.join(d.opencodeDir, "plugins", "openviking"), "servers", "mcp-proxy.mjs"));
     const config = JSON.parse(updateOpencodeConfig("{\n}\n", { pluginSpec: "", mcpProxy: proxy }));
     const server = config.mcp.openviking;
@@ -680,7 +694,7 @@ export function renderHost(options) {
   throw new Error(`Unknown host: ${host}`);
 }
 
-/** Registrations only (contracts.md §6). */
+/** Registrations only. */
 export function renderRegistrations(options) {
   return renderHost(options).registrations;
 }
@@ -708,7 +722,7 @@ const OPENVIKING_HOOK_SCRIPTS = [
 
 // The runtime path every registration of ours names, in either slash: the
 // win32 forms carry no env prefix, and an OPENVIKING_HOME outside the profile
-// need not contain "openviking" (contracts.md §6). In JSON text a backslash is
+// need not contain "openviking". In JSON text a backslash is
 // escaped, hence `\\\\`.
 const OWNED_RUNTIME_PATH = /agent-integrations(?:\/|\\\\)[^"/\\]+(?:\/|\\\\)scripts(?:\/|\\\\)(?:hook|uri-guard)\.mjs/u;
 

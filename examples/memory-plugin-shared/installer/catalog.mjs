@@ -30,8 +30,6 @@ export const SERVICE_URLS = Object.freeze({ // install.sh:177-178
 export const HOST_SKILLS = Object.freeze([
   "openviking-memory", "openviking-skills", "ov-experience-memory", "openviking-rule-search", "ov-memory-doctor",
 ]);
-// Shared runtime and installer helpers persisted under OpenViking home (install.sh:2813).
-export const SHARED_RUNTIME_DIR = "agent-integrations/memory-plugin-shared";
 export const BUNDLE_DIR = "memory-plugin-marketplace"; // install.sh:150
 
 export const VERSION_FLOORS = Object.freeze({
@@ -41,7 +39,8 @@ export const VERSION_FLOORS = Object.freeze({
   piNode: "22.19.0",
   // First Claude Code release with the `archive` plugin source (install.sh:125).
   claudeArchiveSource: "2.1.224",
-  // Qoder CLI documents hook `args` from this release (host-qoder.md §2).
+  // The Qoder CLI release the hook `args` form was verified on (agent-hook-plugin/hosts/qoder/DESIGN.md:5).
+  // https://docs.qoder.com/cli/hooks documents the form; its changelog gives no first version.
   qoderHookArgs: "1.1.88",
 });
 
@@ -68,13 +67,13 @@ export const FLAGS = Object.freeze([
   { names: ["--uninstall"], takes: "none", key: "uninstall", value: true },
   { names: ["--yes", "-y"], takes: "none", key: "yes", value: true, env: ["OPENVIKING_YES"] },
   { names: ["--help", "-h"], takes: "none", key: "help", value: true },
-  // Windows launcher only (build-spec §2.4): install Node without asking.
+  // Windows launcher only (install.ps1): install Node without asking.
   { names: ["--install-node"], takes: "none", key: "installNode", value: true, env: ["OPENVIKING_INSTALL_NODE"], launcherOnly: true },
 ]);
 
 /**
  * Env vars the installer reads, beyond the flag equivalents above
- * (install-spec §2). `posix`: install.sh reads it too; `win32`: launcher/engine only.
+ * (install.sh's usage, "Environment:"). `posix`: install.sh reads it too; `win32`: launcher/engine only.
  */
 export const ENV_VARS = Object.freeze({
   OPENVIKING_HOME: { posix: true },
@@ -99,9 +98,11 @@ export const ENV_VARS = Object.freeze({
   KIMI_CODE_HOME: { posix: true },
   QODER_CONFIG_DIR: { posix: true },
   QODERCN_CONFIG_DIR: { posix: true },
-  // Windows launcher → engine (build-spec §2).
+  // Windows launcher → engine: the argument list, how this run installed
+  // Node.js (summary.mjs), and the language the launcher spoke (i18n.mjs).
   OPENVIKING_INSTALL_ARGV: { win32: true },
   OPENVIKING_NODE_SOURCE: { win32: true },
+  OPENVIKING_LANG_DETECTED: { win32: true },
 });
 
 /**
@@ -130,7 +131,7 @@ export const HARNESSES = Object.freeze([
     id: "claude", label: "Claude Code", module: "claude", os: ["darwin", "linux", "win32"], menuOrder: 0,
     perBin: true, uninstall: "printed", bundle: "fallback", sharedRuntime: false, integrationDir: null, resolver: "claude",
     detect: { commands: ["claude"] },
-    // host-claude-code.md §1: the native installer's claude.exe.
+    // The native installer's claude.exe (https://code.claude.com/docs/en/setup).
     cli: { names: ["claude"], known: { win32: ["{home}/.local/bin/claude.exe"] } },
     paths: {
       configDir: ["$CLAUDE_CONFIG_DIR", "{home}/.claude"],
@@ -143,7 +144,7 @@ export const HARNESSES = Object.freeze([
     id: "codex", label: "Codex", module: "codex", os: ["darwin", "linux", "win32"], menuOrder: 1,
     perBin: true, uninstall: "printed", bundle: "fallback", sharedRuntime: false, integrationDir: null, resolver: "codex",
     detect: { commands: ["codex"] },
-    // host-codex.md §1: the Codex app bundles codex.exe per build.
+    // The Codex app bundles its own codex.exe per build.
     cli: { names: ["codex"], known: { win32: ["{localAppData}/OpenAI/Codex/bin/*/codex.exe"] } },
     paths: {
       home: ["$CODEX_HOME", "{home}/.codex"],
@@ -159,7 +160,7 @@ export const HARNESSES = Object.freeze([
     detect: {
       commands: ["cursor", "cursor-agent"],
       dirs: { darwin: ["/Applications/Cursor.app", "{home}/.cursor"], linux: ["{home}/.cursor"],
-        // host-cursor.md §4
+        // win32: the per-user install directory.
         win32: ["{localAppData}/Programs/cursor", "{home}/.cursor"] },
     },
     cli: { names: ["cursor-agent", "cursor"], known: {} },
@@ -176,13 +177,13 @@ export const HARNESSES = Object.freeze([
     perBin: false, uninstall: "installer", bundle: true, sharedRuntime: true, integrationDir: "trae", resolver: "trae",
     detect: {
       dirs: { darwin: ["/Applications/Trae.app", "/Applications/TRAE.app", "{home}/.trae"], linux: ["{home}/.trae"],
-        // host-trae.md §1
+        // win32: the per-user install directories and the app data directory.
         win32: ["{localAppData}/Programs/Trae", "{localAppData}/Programs/TRAE", "{appData}/Trae", "{home}/.trae"] },
     },
     cli: { names: [], known: {} },
     paths: {
       hooks: "{home}/.trae/hooks.json",
-      // install.sh:3075-3088; win32 per host-trae.md §1.
+      // install.sh:3075-3088; win32 uses the VS Code-style user directory under %APPDATA%.
       mcp: { darwin: "{home}/Library/Application Support/Trae/User/mcp.json", linux: "{home}/.trae/mcp.json", win32: "{appData}/Trae/User/mcp.json" },
       skills: "{home}/.trae/skills",
     },
@@ -250,7 +251,8 @@ export const HARNESSES = Object.freeze([
     perBin: false, uninstall: "installer", bundle: true, sharedRuntime: false, integrationDir: "qoder", resolver: "qoder",
     // Not ~/.qoder: the Qoder IDE creates it too (install.sh:639).
     detect: { commands: ["qodercli", "qoderclicn"] },
-    // Every build on PATH gets the plugin (install.sh:582-587); host-qoder.md §1 for the native exe.
+    // Every build on PATH gets the plugin (install.sh:582-587); the native exe is where
+    // https://qoder.com/install.ps1 puts it.
     cli: { names: ["qodercli", "qoderclicn"], known: { win32: ["{home}/.qoder/bin/qodercli/qodercli.exe"] }, subcommand: "plugins" },
     paths: {
       // Per CLI (install.sh:589-595).
@@ -261,7 +263,7 @@ export const HARNESSES = Object.freeze([
     id: "antigravity", label: "Antigravity", module: "antigravity", os: ["darwin", "linux", "win32"], menuOrder: 13,
     perBin: false, uninstall: "installer", bundle: true, sharedRuntime: true, integrationDir: "antigravity", resolver: "antigravity",
     detect: { commands: ["agy"], dirs: { all: ["{home}/.gemini/config"] } },
-    // host-antigravity.md §1: agy's own installer location.
+    // agy's own installer location (https://antigravity.google/cli/install.ps1).
     cli: { names: ["agy"], known: { win32: ["{localAppData}/agy/bin/agy.exe"] } },
     paths: {
       config: "{home}/.gemini/config",
@@ -274,7 +276,7 @@ export const HARNESSES = Object.freeze([
     perBin: false, uninstall: "printed", bundle: true, sharedRuntime: false, integrationDir: null, resolver: "opencode",
     detect: { commands: ["opencode"] },
     cli: { names: ["opencode"], known: {} },
-    // install.sh:3506 and the doctor use ~/.config/opencode on every OS (host-opencode.md §4.3).
+    // install.sh:3506 and the doctor use ~/.config/opencode on every OS.
     paths: {
       configDir: "{home}/.config/opencode",
       plugin: "{home}/.config/opencode/plugins/openviking",
@@ -293,7 +295,7 @@ export const HARNESSES = Object.freeze([
   {
     id: "dsh", label: "DeepSeek Harness", module: "dsh", os: ["darwin", "linux", "win32"], menuOrder: 4,
     perBin: false, uninstall: "printed", bundle: false, sharedRuntime: false, integrationDir: null, resolver: "dsh",
-    // A dsh that is Desktop's own launcher is not the npm CLI (install.sh:546-560; host-dsh.md §4.3).
+    // A dsh that is Desktop's own launcher is not the npm CLI (install.sh:546-560).
     detect: { commands: ["dsh"], excludeSuffixes: {
       darwin: [".app/Contents/Resources/runtime/cli/bin/dsh"],
       linux: [".app/Contents/Resources/runtime/cli/bin/dsh"],
@@ -304,7 +306,7 @@ export const HARNESSES = Object.freeze([
     profiles: { default: "web", desktopAlias: "desktop" },
   },
   {
-    // install.sh offers Desktop on macOS only (:815); host-dsh.md §4.4 gives the Windows path.
+    // install.sh offers Desktop on macOS only (install.sh:815); the engine adds win32.
     id: "dsh-desktop", label: "DeepSeek Harness Desktop", module: "dsh", os: ["darwin", "win32"], menuOrder: 5,
     perBin: false, uninstall: "printed", bundle: false, sharedRuntime: false, integrationDir: null, resolver: "dsh",
     // Detected by its launcher (cli.known / cli.env) or an initialized Desktop profile (install.sh:633).
@@ -328,7 +330,7 @@ export const HARNESSES = Object.freeze([
     perBin: false, uninstall: "printed", bundle: false, sharedRuntime: false, integrationDir: null, resolver: null,
     detect: {},
     cli: { names: ["npm"], known: {} },
-    // @openviking/cli publishes no win32-arm64 build (installer-spec §14).
+    // @openviking/cli publishes no win32-arm64 build.
     archs: { win32: ["x64"] },
     paths: {
       // Hard-coded to HOME, not OPENVIKING_HOME (install.sh:140).
@@ -371,11 +373,6 @@ const BY_ID = new Map(HARNESSES.map((h) => [h.id, h]));
 /** The catalog entry for a harness id, or null. Aliases are not resolved here. */
 export function harness(id) {
   return BY_ID.get(id) || null;
-}
-
-/** Harnesses offered on an OS, in install order. */
-export function harnessesFor(os) {
-  return HARNESSES.filter((h) => h.os.includes(os));
 }
 
 /** The flag spec for an argv token, or null. */

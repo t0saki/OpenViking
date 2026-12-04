@@ -7,15 +7,17 @@
  * work is in ../steps/marketplace-host.mjs. install.sh has no CodeBuddy
  * version floor, so neither does this step.
  *
- * Windows (host-codebuddy.md, build-spec §4):
+ * Windows (read from @tencent-ai/codebuddy-code 2.188.1, dist/codebuddy.js):
  *  - The staged hooks carry the absolute plugin path, double-quoted with
  *    forward slashes, because CodeBuddy turns ${CODEBUDDY_PLUGIN_ROOT} into an
- *    MSYS `/c/...` path that node cannot open (host-codebuddy.md §2). That
+ *    MSYS `/c/...` path that node cannot open (enrichPluginHookConfigs with
+ *    windowsPathToUnix). That
  *    command is valid in Git Bash and in PowerShell, whichever CodeBuddy
  *    picks; a plugin path that would change inside double quotes is refused.
  *  - The MCP entry keeps ${CODEBUDDY_PLUGIN_ROOT}: CodeBuddy substitutes it
- *    there as a native path and spawns without a shell (host-codebuddy.md §3).
- *  - CODEBUDDY_CONFIG_DIR moves the config dir (host-codebuddy.md §1). install.sh
+ *    there as a native path and spawns without a shell (enrichWithPluginEnvironment).
+ *  - CODEBUDDY_CONFIG_DIR moves the config dir
+ *    (https://www.codebuddy.ai/docs/cli/installation). install.sh
  *    ignores it on POSIX, so POSIX keeps ~/.codebuddy for parity.
  */
 
@@ -37,7 +39,7 @@ const PROBE_TEMPLATE = Object.freeze({
 
 /**
  * CodeBuddy's config dir: `CODEBUDDY_CONFIG_DIR` on win32 when it is an
- * absolute path (host-codebuddy.md §1), else the catalog's `~/.codebuddy`
+ * absolute path (https://www.codebuddy.ai/docs/cli/installation), else the catalog's `~/.codebuddy`
  * (install.sh:3006 passes "$HOME/.codebuddy").
  */
 export function configDir(platform, sel) {

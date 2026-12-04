@@ -5,8 +5,8 @@
  * servers from mcp.servers, so the rendered ~/.zcode/hooks.json and
  * ~/.zcode/mcp.json are an intermediate step folded into config.json.
  * Behaviour reproduced: install.sh:3112-3140 (install), 2921-2971
- * (uninstall, its inline Node lifted into `cleanZcodeConfig`). Windows:
- * host-zcode.md — the renderer writes the `process` runner form (no shell,
+ * (uninstall, its inline Node lifted into `cleanZcodeConfig`). Windows: the
+ * renderer writes the `process` runner form (no shell,
  * `timeoutMs`, absolute forward-slash paths), and the same fold applies. The
  * intermediate files stay on win32 too: integration.json records them as the
  * hook and MCP configs, as on POSIX. ZCode is a desktop app with no version
@@ -85,7 +85,8 @@ export default createConfigHost({
     // install.sh runs this cleanup with `|| true`: a problem here never stops the uninstall.
     try {
       const cleaned = cleanZcodeConfig(ctx.readText(sel.paths.config), { isWindows: ctx.platform.isWindows });
-      if (cleaned !== null) ctx.writeText(sel.paths.config, cleaned);
+      // install.sh renames a fresh file over it (install.sh:2963-2965), so the mode is 0644 less the umask.
+      if (cleaned !== null) ctx.writeText(sel.paths.config, cleaned, { mode: 0o644 });
     } catch {}
     // The intermediate files the install rendered.
     ctx.remove(sel.paths.hooks);

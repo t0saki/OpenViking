@@ -8,7 +8,7 @@
  * when the Windows launcher starts it (PowerShell 5.1 drops empty strings
  * and strips quotes from native argv).
  *
- * Exit codes (installer-spec §13): 0 success, help, cancel, uninstall done;
+ * Exit codes, as install.sh's: 0 success, help, cancel, uninstall done;
  * 2 bad arguments or nothing installable selected; 1 everything that stops
  * a run after that (download, checksum, credentials refusal, a failing step,
  * failed validation).
@@ -37,7 +37,7 @@ import {
   addDetectedTraecodeAlias, binLabel, buildSelections, initialState, refreshAvailable,
   selectCompatibleBins, selectDshProfile, selectHarnesses, validateSelectedBins, validateSelectedHarnesses,
 } from "./selection.mjs";
-import { copyEngine, installCommand, removeEngineCopyIfUnused, rerunCommand, uninstallCommand } from "./self-copy.mjs";
+import { copyEngine, installCommand, removeEngineCopyIfUnused, rerunCommand } from "./self-copy.mjs";
 import { removeSharedRuntimeIfUnused } from "./steps/agent-integration.mjs";
 import { checkServer, gatherCredentials, writeOvcli } from "./steps/ovcli.mjs";
 import { NEXT_STEPS_ORDER, printSummary } from "./summary.mjs";
@@ -46,6 +46,37 @@ import { validateInstall } from "./validate.mjs";
 import { INSTALLER_VERSION } from "./version.mjs";
 
 const SUPPORTED_OS = new Set(["win32", "darwin", "linux"]);
+
+// Hosts whose win32 registrations start a bare `node`, the first one on the
+// agent's own PATH (fixtures/registrations/<host>.win32.json).
+const BARE_NODE_HOSTS = new Set(["claude", "codex", "codebuddy", "qoder", "kimicode", "opencode", "antigravity"]);
+
+/**
+ * win32: the launcher may run the engine with a node other than the first
+ * one on PATH, which is the one hooks and configs get. install.sh checks the
+ * node it registers (install.sh:4315-4325); this checks that one too.
+ * Returns null when it is fine, else the platform with the running node as
+ * nodeBin and what was found.
+ */
+export function checkPathNode(platform) {
+  if (!platform.isWindows || !platform.nodeBin || platform.samePath(platform.nodeBin, platform.execPath)) return null;
+  // The runtime's own floor: the global fetch the hooks use (install.sh:4317).
+  const floor = Number(VERSION_FLOORS.node.posix.split(".")[0]);
+  let version = "";
+  try {
+    const result = platform.spawnSync(platform.nodeBin, ["-p", "process.versions.node"], { encoding: "utf8", windowsHide: true });
+    if (result?.status === 0) version = String(result.stdout || "").trim();
+  } catch {}
+  const major = Number(/^(\d+)\./u.exec(version)?.[1]);
+  if (major >= floor) return null;
+  return {
+    platform: Object.freeze({ ...platform, nodeBin: platform.execPath }),
+    found: platform.nodeBin,
+    version: /^\d+\.\d+\.\d+$/u.test(version) ? version : "",
+    // What to install instead: the launcher's floor.
+    floor: Number(VERSION_FLOORS.node.win32.split(".")[0]),
+  };
+}
 
 /** The heading of one harness's install step, as install.sh prints it. */
 export function stepTitle(t, sel) {
@@ -165,11 +196,13 @@ async function reexecRelease(platform, run, argv, { engine }) {
  */
 export async function main({ argv = process.argv.slice(2), platform: given, io: givenIo, engine = locateEngine(), detect, hosts } = {}) {
   let platform = given;
+  let launcherArgvFromEnv;
   if (!platform) {
-    // The launcher's argument list is ours alone: agent CLIs started later do not get it.
-    const env = { ...process.env };
-    delete env.OPENVIKING_INSTALL_ARGV;
-    platform = currentPlatform({ env });
+    // The launcher's argument list (which may hold --api-key) is ours alone:
+    // no child process gets it, whether started with platform.env or not.
+    launcherArgvFromEnv = process.env.OPENVIKING_INSTALL_ARGV;
+    delete process.env.OPENVIKING_INSTALL_ARGV;
+    platform = currentPlatform();
   }
   const io = givenIo || { stdout: process.stdout, stderr: process.stderr, color: Boolean(process.stdout.isTTY) };
   let lang = "en";
@@ -185,7 +218,7 @@ export async function main({ argv = process.argv.slice(2), platform: given, io: 
   };
   let ui = null;
   try {
-    const launcherArgv = given ? platform.getEnv("OPENVIKING_INSTALL_ARGV") : process.env.OPENVIKING_INSTALL_ARGV;
+    const launcherArgv = given ? platform.getEnv("OPENVIKING_INSTALL_ARGV") : launcherArgvFromEnv;
     const argList = collectArgv(argv, launcherArgv);
     let parsed;
     try {
@@ -233,7 +266,6 @@ export async function main({ argv = process.argv.slice(2), platform: given, io: 
       cliPrefix: "", dshProfile: "", dshDesktopCli: "", selection: null, selections: [],
       downloadBases: downloadBases(platform),
       installCommand: installCommand(platform, installSite(platform)),
-      uninstallCommand: uninstallCommand(platform, installSite(platform)),
       rerunCommand: rerunCommand(platform, installSite(platform)),
     };
     const ctx = createContext({
@@ -262,6 +294,12 @@ export async function main({ argv = process.argv.slice(2), platform: given, io: 
     const floorMajor = Number(floor.split(".")[0]);
     if (Number(process.versions.node.split(".")[0]) < floorMajor) {
       throw new InstallerExit(1, `Node.js ${floorMajor}+ required; found v${process.versions.node}.`);
+    }
+    const pathNode = checkPathNode(platform);
+    if (pathNode) {
+      // Configs that name node by its path get the running node instead.
+      platform = pathNode.platform;
+      ctx.platform = platform;
     }
 
     // ---- selection (install.sh:4322-4327) ----
@@ -307,11 +345,21 @@ export async function main({ argv = process.argv.slice(2), platform: given, io: 
       return 0;
     }
 
+    if (pathNode && selection.selected.some((id) => BARE_NODE_HOSTS.has(id))) {
+      const found = `${pathNode.found}, ${pathNode.version ? `v${pathNode.version}` : t("version unknown", "版本未知")}`;
+      ctx.notDone(t(
+        `The node on PATH (${found}) is too old for the hooks of agents that start the node on their PATH. Put Node.js ${pathNode.floor} or newer first on PATH (for example ${platform.path.dirname(platform.execPath)}) or remove the old one.`,
+        `PATH 上的 node（${found}）版本过低，会按 PATH 启动 node 的 Agent hook 无法运行。请把 Node.js ${pathNode.floor} 或更新版本放到 PATH 最前面（例如 ${platform.path.dirname(platform.execPath)}），或移除旧版本。`,
+      ));
+    }
+
     // ---- source and connection (install.sh:4333-4339) ----
     run.stage = "source";
     const source = resolveSourceMode(options, { checkoutDir: engine.checkoutDir, env: (name) => platform.getEnv(name) });
     if (source.retired) {
-      ctx.warn(t("The GitHub install channel was removed and its options are ignored. To install a branch, run install.sh from a checkout of it.", "GitHub 安装渠道已移除，相关选项不再生效。要安装某个分支，请在该分支的 checkout 中运行 install.sh。"));
+      // install.sh does not run on Windows; there a checkout runs the engine itself.
+      const branchCommand = platform.isWindows ? "node examples\\memory-plugin-shared\\installer\\install.mjs" : "install.sh";
+      ctx.warn(t(`The GitHub install channel was removed and its options are ignored. To install a branch, run ${branchCommand} from a checkout of it.`, `GitHub 安装渠道已移除，相关选项不再生效。要安装某个分支，请在该分支的 checkout 中运行 ${branchCommand}。`));
     }
     state.sourceMode = source.mode;
     if (source.mode === "archive") {

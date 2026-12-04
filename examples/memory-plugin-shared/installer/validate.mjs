@@ -7,28 +7,6 @@
 
 import fs from "node:fs";
 
-import { runRegistration } from "./host-shell.mjs";
-
-/**
- * Smoke-run one rendered registration the way its host runs it, with the
- * memory switched off (install.sh:3644, 3752 run `sh -c` with
- * OPENVIKING_MEMORY_ENABLED=0). For hosts' validate().
- *
- * @param {object} ctx
- * @param {object} registration  contracts §6 Registration
- * @param {{vars?: object, stdin?: string}} [options]
- * @returns {Promise<{ok: boolean, code: number|null, stderr: string}>}
- */
-export async function smokeRegistration(ctx, registration, { vars, stdin = "{}" } = {}) {
-  const result = await runRegistration(registration, {
-    platform: ctx.platform,
-    vars,
-    stdin,
-    env: { OPENVIKING_MEMORY_ENABLED: "0" },
-  });
-  return { ok: result.code === 0 && !result.error, code: result.code, stderr: result.stderr };
-}
-
 // install.sh validates Antigravity before CodeBuddy and Qoder, although it
 // installs it after them (install.sh:3651-3860); every other host keeps the
 // install order.

@@ -4,7 +4,7 @@
  * Arguments come from argv, then from OPENVIKING_INSTALL_ARGV: the Windows
  * launcher passes the user's arguments there as a JSON array, because
  * PowerShell 5.1 drops empty strings and strips embedded quotes from a native
- * command line (build-spec §2.2). Flags win over their environment
+ * command line. Flags win over their environment
  * equivalents.
  */
 
@@ -142,9 +142,7 @@ export function usage({ isWindows = false } = {}) {
     "Options:",
     "  --harness LIST     Comma-separated harnesses: claude, codex, cursor, trae, trae-cn, trae-cli, zcode, kimicode, codebuddy, qoder, antigravity, copilot, opencode, pi, dsh, dsh-desktop, cli.",
     "                     Use trae-cli for TraeCode CLI 2.0 (installed through its Codex-compatible plugin format).",
-    isWindows
-      ? "                     dsh is the dsh CLI from npm; dsh-desktop is DeepSeek Harness Desktop."
-      : "                     dsh is the dsh CLI from npm; dsh-desktop is DeepSeek Harness Desktop (macOS only).",
+    "                     dsh is the dsh CLI from npm; dsh-desktop is DeepSeek Harness Desktop (macOS and Windows).",
     "                     cli is the OpenViking CLI (ov), installed from npm. Without --harness: the detected ones and cli.",
     "  --claude-bin LIST  Comma-separated Claude-format CLI commands (default: claude).",
     "  --codex-bin LIST   Comma-separated Codex-format CLI commands (default: codex).",

@@ -10,7 +10,7 @@
 import fs from "node:fs";
 
 import { DEFAULT_SERVER_URL, SERVICE_URLS, UNSET } from "../catalog.mjs";
-import { InstallerExit, StepFailure } from "../errors.mjs";
+import { StepFailure, cancelRun } from "../errors.mjs";
 import { httpGet } from "../http.mjs";
 
 /** The value install.sh's prompts use for "keep what is stored". */
@@ -175,10 +175,7 @@ export async function promptConnection(ctx, currentUrl, currentKey) {
     }
     let reply = await ui.ask(question, { hidden: true });
     if (provider) {
-      if (reply === null) {
-        ctx.info(t("Cancelled; nothing was changed.", "已取消，未做任何修改。"));
-        throw new InstallerExit(0, "", { quiet: true });
-      }
+      if (reply === null) cancelRun(ctx);
       reply = reply.trim();
     }
     reply ??= "";
@@ -349,7 +346,10 @@ export function writeOvcli(ctx, conn) {
   ctx.mkdir(platform.ovHome);
   restrictHome(ctx);
   const currentText = ctx.readText(file);
-  if (currentText !== null) ctx.backup(file, { style: "epoch" });
+  const backup = currentText === null ? null : ctx.backup(file, { style: "epoch" });
+  // The copy holds the old key. A copied file takes its folder's inherited
+  // ACL on Windows, where no 700 home keeps others out as on POSIX.
+  if (backup && platform.isWindows) ctx.restrictToUser(backup);
   const merged = mergeOvcli({
     currentText,
     url: conn.url,

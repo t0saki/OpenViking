@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { join, win32 } from "node:path";
 import { PassThrough } from "node:stream";
 import test from "node:test";
 
 import { HARNESSES } from "./catalog.mjs";
-import { countSteps, main, stepTitle } from "./install.mjs";
-import { createPlatform } from "./platform.mjs";
+import { checkPathNode, countSteps, main, stepTitle } from "./install.mjs";
+import { createPlatform, memoryProbe } from "./platform.mjs";
 
 const ENGINE = { root: "/nowhere", kind: "zip", checkoutDir: null };
 
@@ -254,4 +254,33 @@ test("step titles and the step count follow install.sh", () => {
   assert.equal(stepTitle(t, sel("qoder")), "Qoder CLI integration");
   assert.equal(stepTitle(t, sel("kimicode")), "Kimi Code CLI integration");
   assert.equal(countSteps({ selected: ["claude", "codex", "cursor", "cli"], claudeBins: ["a", "b"], codexBins: ["c"] }), 8);
+});
+
+test("win32: a node on PATH older than the runtime needs is not registered; the running node is", () => {
+  const privateNode = "C:\\Users\\j\\AppData\\Local\\OpenViking\\node\\node.exe";
+  const at = (answer) => {
+    const asked = [];
+    const platform = createPlatform({
+      os: "win32",
+      env: { USERPROFILE: "C:\\Users\\j", PATH: "C:\\Program Files\\nodejs;C:\\Users\\j\\AppData\\Local\\OpenViking\\node" },
+      execPath: privateNode,
+      probe: memoryProbe({ files: ["C:\\Program Files\\nodejs\\node.exe", privateNode], caseInsensitive: true, pathFlavour: win32 }),
+      spawnSync: (cmd, args) => { asked.push([cmd, ...args]); return answer; },
+    });
+    return { platform, result: checkPathNode(platform), asked };
+  };
+  const old = at({ status: 0, stdout: "16.20.2\n" });
+  assert.equal(old.platform.nodeBin, "C:\\Program Files\\nodejs\\node.exe");
+  assert.deepEqual(old.asked, [["C:\\Program Files\\nodejs\\node.exe", "-p", "process.versions.node"]]);
+  assert.equal(old.result.platform.nodeBin, privateNode);
+  assert.equal(old.result.platform.home, "C:\\Users\\j");
+  assert.equal(old.result.version, "16.20.2");
+  assert.equal(old.result.floor, 22);
+  assert.equal(at({ status: 0, stdout: "20.11.1\n" }).result, null, "18+ has the fetch the hooks use");
+  assert.equal(at({ status: 1, stdout: "" }).result.version, "", "a node that cannot answer counts as too old");
+  // The running node is the one on PATH, or POSIX: nothing to check.
+  const same = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\j", PATH: "C:\\n" }, execPath: "C:\\n\\node.exe",
+    probe: memoryProbe({ files: ["C:\\n\\node.exe"], caseInsensitive: true, pathFlavour: win32 }), spawnSync: () => { throw new Error("not asked"); } });
+  assert.equal(checkPathNode(same), null);
+  assert.equal(checkPathNode(createPlatform({ os: "linux", env: { HOME: "/h" } })), null);
 });

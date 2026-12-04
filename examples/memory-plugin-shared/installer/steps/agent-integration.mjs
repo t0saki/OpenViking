@@ -36,13 +36,13 @@ export function copyFilter(platform) {
  * Copy `<bundle>/agent-hook-plugin` for one host into `dest` (default
  * <ovHome>/agent-integrations/<destName>) through a staged directory, keeping
  * the integration.json an earlier install recorded (install.sh:2766-2793).
+ * `source` defaults to the bundle's agent-hook-plugin.
  *
  * @returns {string} the destination
  */
-export function copyAgentIntegration(ctx, host, destName, dest = null) {
+export function copyAgentIntegration(ctx, host, destName, dest = null, source = ctx.bundle?.dir?.("agent-hook-plugin")) {
   const { platform, t } = ctx;
   requireConfirmed(ctx, destName);
-  const source = ctx.bundle?.dir("agent-hook-plugin");
   if (!source) {
     ctx.error(`${t("Agent integration sources not found:", "未找到 Agent 接入源码：")} agent-hook-plugin`);
     throw new StepFailure(`${host} integration`, "agent-hook-plugin");
@@ -80,16 +80,10 @@ export function copyAgentIntegration(ctx, host, destName, dest = null) {
  * (install.sh:2798-2821). With `bundleRoot`, the integration goes into a
  * self-contained bundle instead (Kimi Code) and the helpers are not copied.
  *
- * Called as `(ctx, { host, destName, bundleRoot })` or `(ctx, host, destName, { bundleRoot })`.
- *
  * @returns {string} the integration root
  */
-export function assembleAgentIntegration(ctx, hostOrOptions, destNameArg, { bundleRoot: bundleRootArg = null } = {}) {
+export function assembleAgentIntegration(ctx, { host, destName = host, bundleRoot = null }) {
   const { platform, t } = ctx;
-  const named = typeof hostOrOptions === "object" && hostOrOptions !== null;
-  const host = named ? hostOrOptions.host : hostOrOptions;
-  const destName = named ? hostOrOptions.destName || host : destNameArg;
-  const bundleRoot = named ? hostOrOptions.bundleRoot || null : bundleRootArg;
   const dest = bundleRoot ? platform.path.join(bundleRoot, "agent-integrations", destName) : null;
   const root = copyAgentIntegration(ctx, host, destName, dest);
   if (!bundleRoot) {
@@ -138,11 +132,6 @@ export function uninstallHostSkills(ctx, client, skillsDir) {
   for (const skill of HOST_SKILLS) {
     manageSkill("uninstall", "", ctx.platform.path.join(skillsDir, skill), ownershipRecord(ctx, client, skill));
   }
-}
-
-/** Every skill path a host install touches, for the plan (install.sh:3970-3975). */
-export function skillPaths(ctx, skillsDir) {
-  return HOST_SKILLS.map((skill) => ctx.platform.path.join(skillsDir, skill));
 }
 
 /** Whether any config-driven integration directory remains. */

@@ -302,12 +302,12 @@ export function validateSelectedHarnesses(ctx, state, { uninstall }) {
   for (const id of state.selected) {
     if (SUPPORTED.has(id)) continue;
     if (id === "dsh-desktop") {
-      // Reached on Linux only (the engine offers Desktop on macOS and Windows),
-      // so the text is install.sh's (install.sh:1631).
+      // Reached on Linux only (Desktop is offered on macOS and Windows); the
+      // text is install.sh's (install.sh:1631).
       if (!state.dshDesktopOffered) {
         ctx.error(ctx.t(
-          "DeepSeek Harness Desktop (dsh-desktop) is installed by this script on macOS only; on Windows, add the plugin from its Plugins page.",
-          "本脚本仅在 macOS 上安装 DeepSeek Harness Desktop（dsh-desktop）；Windows 上请在其“插件”页添加。",
+          "DeepSeek Harness Desktop (dsh-desktop) is installed by this script on macOS and Windows only; it is not available on Linux.",
+          "本脚本仅在 macOS 和 Windows 上安装 DeepSeek Harness Desktop（dsh-desktop），Linux 上不可用。",
         ));
         bad = true;
       }
@@ -373,7 +373,7 @@ export function validateSelectedBins(ctx, state) {
 }
 
 /**
- * One Selection per thing to install, in install order (contracts §5):
+ * One Selection per thing to install, in install order:
  * perBin harnesses get one per command.
  *
  * @param {(spec: object) => object} resolvePaths  detect.mjs resolveHarnessPaths bound to the platform

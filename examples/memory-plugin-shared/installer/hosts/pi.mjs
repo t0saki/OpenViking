@@ -1,12 +1,11 @@
 /**
  * Install step for pi.
- * Behaviour to reproduce: host-pi.md; install.sh:3559-3607 (install),
+ * Behaviour to reproduce: install.sh:3559-3607 (install),
  * :3795-3818 (validate), :4254-4257 (next steps). Interface: ./index.mjs HostModule.
  *
  * pi loads the extension in-process from its auto-discovery root
  * (~/.pi/agent/extensions/openviking), so installing is copying the directory
- * with its production dependencies (npm ci); nothing is registered
- * (host-pi.md §2-§3).
+ * with its production dependencies (npm ci); nothing is registered.
  */
 
 import { VERSION_FLOORS } from "../catalog.mjs";
@@ -41,8 +40,7 @@ export function versionAtLeast(version, floor) {
 
 /**
  * Whether `pi list` still names the extension directory as a package. pi
- * prints the path it stored, which on Windows may use backslashes
- * (host-pi.md §4).
+ * prints the path it stored, which on Windows may use backslashes.
  */
 export function listsExtensionPackage(listOutput) {
   return /extensions[\\/]openviking/u.test(String(listOutput || ""));
@@ -87,7 +85,7 @@ export function createPiHost({ syncSharedRuntime = sharedSteps.syncSharedRuntime
         if (platform.isWindows) {
           ctx.error(ctx.t(
             "Update Node.js (winget upgrade OpenJS.NodeJS.LTS, or https://nodejs.org) and run the installer again.",
-            "请更新 Node.js（winget upgrade OpenJS.NodeJS.LTS，或访问 https://nodejs.org）后重新运行安装程序。",
+            "请更新 Node.js（winget upgrade OpenJS.NodeJS.LTS，或访问 https://nodejs.org）后重新运行本安装脚本。",
           ));
         }
         return { status: "failed", fatal: true };

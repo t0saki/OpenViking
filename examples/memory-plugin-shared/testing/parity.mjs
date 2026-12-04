@@ -479,7 +479,7 @@ export const OUTPUT_IGNORED = Object.freeze([
   // install.sh run on its own (curl | bash, and the parity copy outside the
   // checkout) looks for lib/install beside itself or in an installed shared
   // runtime (install.sh install_lib_dir); with neither it removes nothing and
-  // says so. The engine always ships lib/install (contracts.md §10), which is
+  // says so. The engine always ships lib/install (installer/layout.mjs ENGINE_FILES), which is
   // what install.sh does when run from a checkout.
   /^!! {1,2}(?:Installer runtime not found; remove the OpenViking hook and MCP entries by hand from:|未找到安装器运行时，请手动移除以下文件中的 OpenViking hook 与 MCP 条目：)/u,
 ]);

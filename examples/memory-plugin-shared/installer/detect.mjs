@@ -1,7 +1,7 @@
 /**
  * Whether a harness is present on this machine, from the catalog's
- * detection rules (installer-spec §4). A host module may export its own
- * `detect` to replace this; most do not.
+ * detection rules (install.sh refresh_available_harnesses, :623-645). A
+ * host module may export its own `detect` to replace this; most do not.
  */
 
 /**

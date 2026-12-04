@@ -7,7 +7,7 @@
  * (uninstall), 3616-3649 (validate), 4065 (plan). TRAE has no CLI, so there
  * is no version floor and nothing to report as not done.
  *
- * Windows (host-trae.md): hooks stay in %USERPROFILE%\.<id>\hooks.json, MCP
+ * Windows: hooks stay in %USERPROFILE%\.<id>\hooks.json, MCP
  * moves to %APPDATA%\Trae[ CN]\User\mcp.json (catalog paths.mcp), and the hook
  * command is the PowerShell literal registrations.mjs renders.
  */
@@ -18,7 +18,7 @@ import { createConfigHost, restartNext, writeConfigs } from "./cursor.mjs";
 /**
  * Where install.sh run through Git Bash (the OpenViking Helper on Windows)
  * put the MCP entry: $HOME/.<id>/mcp.json, a file TRAE on Windows does not
- * read (host-trae.md §5). Our entry there is dead; install and uninstall take
+ * read. Our entry there is dead; install and uninstall take
  * it out. Null on macOS/Linux, where that path is the real one or unused.
  */
 export function legacyMcpPath(ctx, sel) {

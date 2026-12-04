@@ -188,7 +188,7 @@ test("win32: every hook is the exec form, with node.exe pinned and the ids in en
     const events = [];
     eachHandler(files.hooks, (event, handler) => {
       events.push(event);
-      // Copilot refuses exec mixed with a shell field (host-copilot.md §2).
+      // Copilot refuses exec mixed with a shell field.
       for (const key of ["command", "bash", "powershell"]) assert.equal(key in handler, false, `${event} has ${key}`);
       assert.equal(handler.type, "command");
       assert.equal(handler.exec, "C:/Program Files/nodejs/node.exe");

@@ -31,12 +31,15 @@ import {
 } from "../agent-hook-plugin/lib/doctor-core.mjs";
 import { expandHome, ovHome, userHome, userOvDir } from "../agent-hook-plugin/lib/home.mjs";
 import { decodeHookInput, stringifyHookJson, stripBom } from "../agent-hook-plugin/lib/hook-io.mjs";
+import { isBypassed } from "../agent-hook-plugin/lib/session-model.mjs";
 import { resolveWorkspaceIdentity } from "../agent-hook-plugin/lib/workspace-identity.mjs";
+import { resolveEffectivePeerId } from "../agent-hook-plugin/lib/workspace-peer.mjs";
 import { canonicalCwd, isWithin, upperDriveLetter } from "../agent-hook-plugin/lib/win-path.mjs";
 import { mayDetach } from "../agent-hook-plugin/lib/flow/index.mjs";
 import { evaluateUriNotice } from "../agent-hook-plugin/lib/uri-guard.mjs";
 import copilotHost, { copilotSyncEvents } from "../agent-hook-plugin/hosts/copilot/host.mjs";
 import qoderHost from "../agent-hook-plugin/hosts/qoder/host.mjs";
+import { powershellCommand } from "./lib/install/registrations.mjs";
 import { expectExit, runHookScript } from "./testing/support.mjs";
 
 const PLUGIN = join(dirname(fileURLToPath(import.meta.url)), "..", "agent-hook-plugin");
@@ -193,10 +196,42 @@ test("win32 cwd ids do not depend on the drive letter's case", () => {
   assert.equal(canonicalCwd("c:\\Work\\App", { platform: "win32", realpath: () => "\\\\?\\C:\\work\\app" }), "C:\\work\\app");
   assert.equal(canonicalCwd("c:\\x", { platform: "linux", realpath: gone }), "c:\\x");
 
-  const lower = resolveAgentCwd({ cwd: "c:\\work\\app" }, { platform: "win32", realpath: gone });
-  const upper = resolveAgentCwd({ cwd: "C:\\work\\app" }, { platform: "win32", realpath: gone });
+  // A mapped or subst drive resolves off its drive letter; the letter stands.
+  const unc = () => "\\\\srv\\share\\scratch\\x";
+  assert.equal(canonicalCwd("z:\\scratch\\x", { platform: "win32", realpath: unc }), "Z:\\scratch\\x");
+  assert.equal(canonicalCwd("Z:\\scratch\\x", { platform: "win32", realpath: () => "D:\\data\\x" }), "Z:\\scratch\\x");
+
+  const lower = resolveNativeSessionId({ cwd: "c:\\work\\app" }, { platform: "win32", realpath: gone });
+  const upper = resolveNativeSessionId({ cwd: "C:\\work\\app" }, { platform: "win32", realpath: gone });
   assert.equal(lower, upper);
-  assert.equal(resolveAgentCwd({ cwd: "c:\\work\\app" }, { platform: "linux" }), "c:\\work\\app");
+  assert.notEqual(resolveNativeSessionId({ cwd: "c:\\work\\app" }, { platform: "linux" }), upper);
+});
+
+test("bypass patterns see the cwd the host sent, in any case on win32", () => {
+  // resolveAgentCwd keeps the host's spelling: a realpath would turn a mapped
+  // drive into a UNC path no `Z:/...` pattern names.
+  assert.equal(resolveAgentCwd({ cwd: "c:\\scratch\\demo" }), "c:\\scratch\\demo");
+  const bypassed = (pattern, cwd, platform) => isBypassed({ bypassSessionPatterns: [pattern] }, { cwd, platform });
+  assert.equal(bypassed("c:/scratch/**", resolveAgentCwd({ cwd: "c:\\scratch\\demo" }), "win32"), true);
+  assert.equal(bypassed("Z:/scratch/**", resolveAgentCwd({ cwd: "Z:\\scratch\\x" }), "win32"), true);
+  assert.equal(bypassed("C:/Scratch/**", "c:\\scratch\\demo", "win32"), true);
+  assert.equal(bypassed("/Scratch/**", "/scratch/demo", "linux"), false);
+  // A session-id pattern keeps matching case-sensitively.
+  assert.equal(isBypassed({ bypassSessionPatterns: ["ABC*"] }, { sessionId: "abc-1", platform: "win32" }), false);
+});
+
+test("a peer minted from a lower-case drive stays reachable as the legacy peer", () => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-win-peer-"));
+  try {
+    const env = { HOME: dir, USERPROFILE: dir, OPENVIKING_STATE_DIR: join(dir, "state") };
+    const cwd = resolveAgentCwd({ cwd: "c:\\work\\app" });
+    const identity = resolveWorkspaceIdentity({ cwd, env, cache: false, platform: "win32" });
+    const peer = resolveEffectivePeerId({ cfg: { peerSource: "cwd" }, cwd, identity, env });
+    assert.equal(peer.peerId, "C--work-app");
+    assert.equal(peer.legacyPeerId, "c--work-app");
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test("the workspace identity of c:\\x and C:\\x is one identity on win32", () => {
@@ -212,15 +247,6 @@ test("the workspace identity of c:\\x and C:\\x is one identity on win32", () =>
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
-});
-
-test("a session keyed only by cwd gets one id for both spellings", () => {
-  // resolveNativeSessionId reads the running platform; on win32 both match,
-  // elsewhere the spelling is kept and the ids differ as they always did.
-  const a = resolveNativeSessionId({ cwd: "c:\\work\\app" });
-  const b = resolveNativeSessionId({ cwd: "C:\\work\\app" });
-  if (process.platform === "win32") assert.equal(a, b);
-  else assert.notEqual(a, b);
 });
 
 // ---------------------------------------------------------------------------
@@ -315,6 +341,24 @@ test("doctor finds the scripts each hook form names", () => {
   ].sort());
 });
 
+test("doctor reads a hook path with an apostrophe the way PowerShell does", () => {
+  const home = "C:\\Users\\me";
+  const command = (scriptPath) => powershellCommand({
+    nodeBin: "C:\\Program Files\\nodejs\\node.exe",
+    scriptPath,
+    args: ["sessionStart", "cursor"],
+    home,
+  });
+  const paths = (scriptPath) => hookScriptPaths({ hooks: { a: [{ command: command(scriptPath) }] } }, { home: "C:/Users/me" });
+  // Outside the profile: a single-quoted literal with the quote doubled.
+  assert.deepEqual(paths("D:\\Jane's\\ov\\agent-integrations\\cursor\\scripts\\hook.mjs"),
+    ["D:/Jane's/ov/agent-integrations/cursor/scripts/hook.mjs"]);
+  assert.deepEqual(paths("D:\\O\u2019Doe\\hook.mjs"), ["D:/O\u2019Doe/hook.mjs"]);
+  // Under the profile: `"$env:USERPROFILE/..."`, where an apostrophe is literal.
+  assert.deepEqual(paths(`${home}\\Jane's\\ov\\agent-integrations\\cursor\\scripts\\hook.mjs`),
+    ["C:/Users/me/Jane's/ov/agent-integrations/cursor/scripts/hook.mjs"]);
+});
+
 test("doctor does not ask Windows users to chmod ovcli.conf", () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-doctor-win-"));
   const saved = process.env.OPENVIKING_CLI_CONFIG_FILE;
@@ -376,7 +420,8 @@ test("doctor accepts Antigravity's own plugin hooks, which carry no installer ta
   try {
     const pluginDir = join(home, ".gemini", "config", "plugins", "openviking-memory");
     mkdirSync(pluginDir, { recursive: true });
-    // The win32 form: cmd runs it from the plugin dir (host-antigravity.md §2).
+    // The win32 form: hooks run with the plugin root as cwd
+    // (https://antigravity.google/docs/build-plugins.md).
     writeFileSync(join(pluginDir, "hooks.json"), JSON.stringify({
       hooks: { SessionStart: [{ hooks: [{ type: "command", command: "node ./scripts/hook.mjs session-start antigravity" }] }] },
     }));

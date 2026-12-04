@@ -39,6 +39,16 @@ env:
     examples/memory-plugin-shared/installer/launcher.test.mjs
     examples/memory-plugin-shared/installer/registrations-replay.test.mjs
     examples/memory-plugin-shared/detached-writer-survival.test.mjs
+  # Tests that run install.sh or the stage script through bash, named as files
+  # because they do not skip themselves; pr.yml runs them on Linux, and the
+  # install.sh / engine parity test proves the engine against install.sh there.
+  BASH_SUITES: >-
+    examples/memory-plugin-shared/bootstrap.test.mjs
+    examples/memory-plugin-shared/install-agent-hooks.test.mjs
+    examples/memory-plugin-shared/install-opencode-jsonc.test.mjs
+    examples/memory-plugin-shared/install-sources.test.mjs
+    examples/memory-plugin-shared/install-tui.test.mjs
+    examples/memory-plugin-shared/release-marketplace.test.mjs
   # Every bash or sh the job starts by name lands here instead of in Git Bash
   # or the WSL launcher, and the last step fails the job if anything did.
   TRIPWIRE_DIR: C:\ov-tripwire
@@ -51,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # 22 is the floor the launcher installs (build-spec §2.4); pi needs 22.19+.
+        # 22 is the floor install.ps1 installs ($NodeFloor); pi needs 22.19+.
         node: ['22', '24']
     defaults:
       run:
@@ -75,6 +85,18 @@ jobs:
 
       - name: Generate the shared runtime copies
         run: node examples/memory-plugin-shared/sync.mjs
+
+      # The launcher's real install test needs the plugin bundle, which the
+      # stage script builds with bash and tar. So it is staged here, in Git
+      # Bash, before Git Bash is hidden, and the test finds it ready through
+      # OPENVIKING_TEST_BUNDLE_DIR. Git's usr/bin comes first on PATH in this
+      # shell, so the script's bash is Git's and not the WSL launcher.
+      - name: Stage the plugin bundle
+        shell: bash
+        run: |
+          export OPENVIKING_TEST_BUNDLE_DIR="${RUNNER_TEMP}\\ov-test-bundle"
+          echo "OPENVIKING_TEST_BUNDLE_DIR=${OPENVIKING_TEST_BUNDLE_DIR}" >> "$GITHUB_ENV"
+          node examples/memory-plugin-shared/testing/staged-bundle.mjs
 
       - name: Hide Git Bash
         shell: powershell
@@ -135,7 +157,7 @@ jobs:
             'examples/memory-plugin-shared/installer/steps/*.test.mjs',
             'agent-plugins/*.test.mjs'
           )
-          $skip = $env:WINDOWS_SUITES -split '\s+' | Where-Object { $_ }
+          $skip = "$env:WINDOWS_SUITES $env:BASH_SUITES" -split '\s+' | Where-Object { $_ }
           $files = $patterns |
             ForEach-Object { Get-ChildItem -Path $_ -File -ErrorAction SilentlyContinue } |
             ForEach-Object { (Resolve-Path -Relative $_.FullName) -replace '\\', '/' -replace '^\./', '' } |
@@ -143,7 +165,8 @@ jobs:
             Where-Object { $skip -notcontains $_ }
           # With no files, node --test would run everything it finds instead.
           if (-not $files) { throw 'no test files matched' }
-          # Tests that drive install.sh skip themselves on win32 and say why.
+          # The bash-driven installer tests are left out above (BASH_SUITES);
+          # install-parity skips its install.sh scenarios on win32 by itself.
           node --test @files
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
@@ -172,10 +195,11 @@ jobs:
         run: |
           if (Test-Path 'C:\Program Files\Git.hidden') { Rename-Item 'C:\Program Files\Git.hidden' 'Git' }
 
-  # CodeBuddy runs hooks through Git Bash when it finds one and through
-  # PowerShell otherwise (host-codebuddy.md §1), so its registration has to
-  # work both ways. The job above proves the PowerShell way; this one keeps
-  # Git for Windows in place.
+  # CodeBuddy runs hooks through Git Bash (`bash.exe -c`) when it finds one and
+  # through PowerShell otherwise (getShellConfiguration in
+  # @tencent-ai/codebuddy-code 2.188.1, dist/codebuddy.js), so its registration
+  # has to work both ways. The job above proves the PowerShell way; this one
+  # keeps Git for Windows in place and replays the registrations through it.
   codebuddy-git-bash:
     name: windows-2025 / CodeBuddy with Git Bash
     runs-on: windows-2025
@@ -202,15 +226,10 @@ jobs:
         run: |
           if (-not (Test-Path 'C:\Program Files\Git\bin\bash.exe')) { throw 'Git Bash is missing from this runner image' }
 
-      - name: CodeBuddy registrations with Git Bash available
+      # The whole file, not a name filter: the CodeBuddy cases are subtests of
+      # per-shell parents a filter on "codebuddy" would never start. The replay
+      # fails here if a CodeBuddy hook is not run through this bash.
+      - name: Registrations replayed with Git Bash available
         env:
           OPENVIKING_TEST_GIT_BASH: 'C:\Program Files\Git\bin\bash.exe'
-        run: |
-          $files = @(
-            'examples/memory-plugin-shared/installer/registrations-replay.test.mjs',
-            'examples/memory-plugin-shared/installer/hosts/codebuddy.test.mjs',
-            'examples/memory-plugin-shared/installer/steps/marketplace-host.test.mjs'
-          ) | Where-Object { Test-Path $_ }
-          if (-not $files) { throw 'no CodeBuddy test files found' }
-          node --test --test-name-pattern="[Cc]ode[Bb]uddy" @files
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+        run: node --test examples/memory-plugin-shared/installer/registrations-replay.test.mjs

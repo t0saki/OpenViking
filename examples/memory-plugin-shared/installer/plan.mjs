@@ -7,7 +7,7 @@
  */
 
 import { harness } from "./catalog.mjs";
-import { InstallerExit } from "./errors.mjs";
+import { cancelRun } from "./errors.mjs";
 import { maskSecret, effectiveConnection } from "./steps/ovcli.mjs";
 import { publicNames } from "./selection.mjs";
 
@@ -93,7 +93,7 @@ export function printPlan(ctx, run, groups) {
   const { t } = ctx;
   const conn = effectiveConnection(ctx.state.connection);
   const origin = ctx.bundle.mode === "dev" ? t("this checkout", "当前 checkout") : t("OpenViking release", "OpenViking 发布版");
-  // The Windows installer says once, in the plan header, that it is a beta (build-spec §3).
+  // The Windows installer says once, in the plan header, that it is a beta.
   const beta = ctx.platform.isWindows ? ` · ${t("Windows (Beta)", "Windows（Beta）")}` : "";
   run.stepHeading(`${t("Review", "确认安装内容")}${beta}`);
   printSelection(ctx, run);
@@ -146,8 +146,5 @@ export function warnDefaultConnection(ctx, run) {
 export async function confirmPlan(ctx) {
   const { t } = ctx;
   const choice = await ctx.ui.menu(t("Proceed with the install?", "开始安装？"), 0, [t("Proceed", "继续"), t("Cancel", "取消")], { quit: 1 });
-  if (choice !== 0) {
-    ctx.info(t("Cancelled; nothing was changed.", "已取消，未做任何修改。"));
-    throw new InstallerExit(0, "", { quiet: true });
-  }
+  if (choice !== 0) cancelRun(ctx);
 }

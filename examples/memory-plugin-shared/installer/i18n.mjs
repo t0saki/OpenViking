@@ -12,9 +12,14 @@ export function langFromLocale(locale) {
 /**
  * The language preselected before any question (install.sh:421-436):
  * OPENVIKING_LANG, then LC_ALL, then LANG. When those say nothing useful,
- * macOS keeps the language in the user defaults, and Windows in the user's
- * UI locale, which Node's ICU reports through Intl (LANG is rarely set on
- * Windows, installer-spec §12).
+ * macOS keeps the language in the user defaults.
+ *
+ * Windows: the launcher has already spoken in the display language it read
+ * (CurrentUICulture) and passes its choice as OPENVIKING_LANG_DETECTED, which
+ * wins over LC_ALL and LANG so one run keeps one language. It is only a
+ * default: unlike OPENVIKING_LANG it does not skip the language question.
+ * Without the launcher, Intl is the fallback; it reports the regional-format
+ * locale, which may differ from the display language.
  *
  * @param {object} platform
  * @param {{appleLocale?: () => string, intlLocale?: () => string}} [sources]
@@ -27,7 +32,12 @@ export function detectLangDefault(platform, {
     const value = platform.getEnv(name);
     return value === undefined || value === "" ? "" : value;
   };
-  let locale = nonEmpty("OPENVIKING_LANG") || nonEmpty("LC_ALL") || nonEmpty("LANG");
+  let locale = nonEmpty("OPENVIKING_LANG");
+  if (locale === "" && platform.isWindows) {
+    const hinted = nonEmpty("OPENVIKING_LANG_DETECTED");
+    if (hinted === "en" || hinted === "zh") return hinted;
+  }
+  locale = locale || nonEmpty("LC_ALL") || nonEmpty("LANG");
   if (locale === "" || locale === "C" || locale.startsWith("C.") || locale === "POSIX") {
     if (platform.os === "darwin") locale = safe(appleLocale);
     else if (platform.isWindows) locale = safe(intlLocale).replace(/-/gu, "_");

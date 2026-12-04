@@ -21,7 +21,7 @@
 
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { copyFileSync, rmSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
@@ -162,6 +162,23 @@ async function withWriter(t, fn) {
   }));
 }
 
+// Holds the session lock the worker's capture takes (statePath + ".lock" in
+// lib/agent-hook-runtime.mjs), so nothing can be sent before `releaseLock`. A
+// turn-end capture waits LOCK_WAIT_MS (5 s, lib/flow/capture.mjs) for it, so a
+// worker still alive at the release sends right after it, and one killed with
+// the job never does.
+function holdLock(env) {
+  const lock = join(env.OPENVIKING_HOOK_STATE_DIR, "qoder", "s1.json.lock");
+  mkdirSync(lock, { recursive: true });
+  return lock;
+}
+
+// Releases the lock well after the job close has taken effect.
+async function releaseLock(lock, closedAt) {
+  await new Promise((resolve) => setTimeout(resolve, Math.max(0, closedAt + 1_500 - Date.now())));
+  rmSync(lock, { recursive: true, force: true });
+}
+
 async function waitFor(predicate, ms) {
   const deadline = Date.now() + ms;
   while (!predicate() && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 50));
@@ -180,9 +197,14 @@ test("the worker's write arrives after a plain Node parent has exited", { skip: 
 
 test("the worker survives a job whose kill-on-close is cleared before close, as Codex does", { skip: SKIP }, async (t) => {
   await withWriter(t, async ({ batches, input, env }) => {
+    // Held the same way as below, so this case also shows that a worker alive
+    // at the release does send: the kill-on-close case's empty result means
+    // the worker died, not that the lock hid its send.
+    const lock = holdLock(env);
     const run = await runInJob({ input, env, flags: KILL_ON_JOB_CLOSE | BREAKAWAY_OK, preserve: true });
     assert.equal(run.code, 0, run.stderr);
     assert.ok(Number.isFinite(run.closedAt), run.stdout);
+    await releaseLock(lock, run.closedAt);
     assert.ok(await waitFor(() => batches.length > 0, 15_000), "the worker died with the hook's job");
     assert.equal(batches[0].body.messages.length, 3);
   });
@@ -190,11 +212,14 @@ test("the worker survives a job whose kill-on-close is cleared before close, as 
 
 test("a kill-on-close job closed as is ends the worker: nothing arrives after the close", { skip: SKIP }, async (t) => {
   await withWriter(t, async ({ batches, input, env }) => {
+    // The worker cannot send before the release, so a send at all means it
+    // outlived the close.
+    const lock = holdLock(env);
     const run = await runInJob({ input, env, flags: KILL_ON_JOB_CLOSE | BREAKAWAY_OK, preserve: false });
     assert.equal(run.code, 0, run.stderr);
     assert.ok(Number.isFinite(run.closedAt), run.stdout);
+    await releaseLock(lock, run.closedAt);
     await new Promise((resolve) => setTimeout(resolve, 5_000));
-    // A request already on the wire at the close may land a moment later.
-    assert.deepEqual(batches.filter((batch) => batch.at > run.closedAt + 1_000), []);
+    assert.deepEqual(batches, []);
   });
 });

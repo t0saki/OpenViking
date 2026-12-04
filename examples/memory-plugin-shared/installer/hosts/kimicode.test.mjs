@@ -192,13 +192,13 @@ test("next steps on win32 print a quoted doctor path and the engine-copy uninsta
   const ctx = createContext({ platform, lang: "zh", io: { stdout: { write() {} }, stderr: { write() {} } } });
   const host = createKimicodeHost({});
   const step = host.nextSteps(ctx, { id: "kimicode", paths: resolveHarnessPaths(platform, SPEC) });
-  assert.equal(step.verify, 'node "C:\\Users\\Jane O\'Doe 张三\\.kimi-code\\plugins\\managed\\openviking-memory\\agent-integrations\\kimicode\\scripts\\ov-memory-doctor.mjs"');
-  assert.equal(step.uninstall, 'node "C:\\Users\\Jane O\'Doe 张三\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness kimicode');
+  assert.equal(step.verify, 'node "$env:USERPROFILE\\.kimi-code\\plugins\\managed\\openviking-memory\\agent-integrations\\kimicode\\scripts\\ov-memory-doctor.mjs"');
+  assert.equal(step.uninstall, 'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness kimicode');
   assert.equal(step.next, "新建会话（不要用 /reload）");
 });
 
 // ---------------------------------------------------------------------------
-// win32 decisions, with an injected platform (host-kimicode.md).
+// win32 decisions, with an injected platform.
 
 const JANE = "C:\\Users\\Jane Doe";
 const CJK = "C:\\Users\\张三";
@@ -224,7 +224,7 @@ function winContext(platform, { files = [], runNode, lang = "en" } = {}) {
   });
 }
 
-test("win32: the data dir is %USERPROFILE%\\.kimi-code, or KIMI_CODE_HOME (host-kimicode.md §1)", () => {
+test("win32: the data dir is %USERPROFILE%\\.kimi-code, or KIMI_CODE_HOME", () => {
   for (const home of [JANE, CJK]) {
     const paths = resolveHarnessPaths(winPlatform(home), SPEC);
     assert.equal(paths.home, `${home}\\.kimi-code`);
@@ -257,7 +257,7 @@ test("win32: the SessionStart smoke runs cmd.exe /d /s /c with the plugin root a
   }
 });
 
-test("win32: every manifest hook is a cmd form with no absolute path; MCP stays a PATH command (host-kimicode.md §3)", () => {
+test("win32: every manifest hook is a cmd form with no absolute path; MCP stays a PATH command", () => {
   const platform = winPlatform(CJK);
   const regs = kimiRegistrations(platform, MANIFEST, kimiPluginRoot(platform, `${CJK}\\.kimi-code`));
   assert.equal(regs.filter((reg) => reg.role === "hook").length, MANIFEST.hooks.length);
@@ -321,8 +321,8 @@ test("win32: next steps for Jane Doe and KIMI_CODE_HOME quote the doctor path in
   const platform = winPlatform(JANE, { KIMI_CODE_HOME: "D:\\Kimi Home" });
   const ctx = createContext({ platform, io: silent });
   const step = createKimicodeHost({}).nextSteps(ctx, { id: "kimicode", paths: resolveHarnessPaths(platform, SPEC) });
-  assert.equal(step.verify, 'node "D:\\Kimi Home\\plugins\\managed\\openviking-memory\\agent-integrations\\kimicode\\scripts\\ov-memory-doctor.mjs"');
-  assert.equal(step.uninstall, `node "${JANE}\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness kimicode`);
+  assert.equal(step.verify, "node 'D:\\Kimi Home\\plugins\\managed\\openviking-memory\\agent-integrations\\kimicode\\scripts\\ov-memory-doctor.mjs'");
+  assert.equal(step.uninstall, `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness kimicode`);
   assert.equal(step.next, "start a new session (not /reload)");
   assert.equal(step.title, "Kimi Code");
 });

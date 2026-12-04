@@ -8,25 +8,24 @@
  * plan :4033-4055, validation :3672-3693, next steps :4204-4222, and the
  * trae-cli branch of uninstall_agent_integrations :2923-2929.
  *
- * Windows differences (host-codex.md §4): the CLI may be the Codex app's
+ * Windows differences: the CLI may be the Codex app's
  * bundled codex.exe (catalog cli.known, resolved by cli-launch); Codex clones
  * a git marketplace with `git`, so without git.exe the bundle directory is
- * registered straight away; Codex canonicalizes a local source to `\\?\C:\...`,
+ * registered straight away; Codex canonicalizes a local source (Codex source
+ * marketplace_add/source.rs:163, std::fs::canonicalize) to `\\?\C:\...`,
  * so sources compare as Windows paths; the next steps say to trust the hooks
  * and print the app's codex.exe by path when PATH has no codex; hooks the
  * OpenViking Helper wrote into ~/.codex/hooks.json are removed once the
- * plugin is enabled (helper.md §1), so recall does not run twice.
+ * plugin is enabled (OpenViking Helper config-writers.ts:99-105), so recall
+ * does not run twice.
  */
 
 import { removeHostJsonConfigs } from "../../lib/install/host-json-config.mjs";
 import { LEGACY_MARKETPLACE_NAME, PLUGIN_NAME } from "../catalog.mjs";
-import { binBasename, marketplaceName, pluginId, sameSource } from "./claude.mjs";
+import { removeSharedRuntimeIfUnused } from "../steps/agent-integration.mjs";
+import { binBasename, commandForUser, marketplaceName, pluginId, sameSource } from "./claude.mjs";
 
 const TRAE_BINS = new Set(["trae-cli", "traecli", "traex"]);
-// The integration directories whose presence keeps the shared runtime (install.sh:2595-2606).
-export const INTEGRATION_DIRS = Object.freeze([
-  "cursor", "trae", "trae-cn", "trae-cli", "zcode", "kimicode", "codebuddy", "qoder", "antigravity", "copilot",
-]);
 const TRAE_MCP_TABLE = 'mcp_servers."openviking-memory"';
 
 // ---------------------------------------------------------------------------
@@ -88,7 +87,7 @@ export function ensureCodexConfigText(text, id) {
   return ensureSectionLine(ensureSectionLine(text, `plugins."${id}"`, "enabled", "true"), "features", "plugin_hooks", "true");
 }
 
-// The OpenViking Helper's Windows install (helper.md §1, config-writers.ts:801-876)
+// The OpenViking Helper's Windows install (its config-writers.ts:801-876)
 // put hooks running its repo copy of examples/codex-memory-plugin/scripts/*.mjs
 // into the user's ~/.codex/hooks.json; beside the plugin's hooks they fire twice.
 const HELPER_HOOK = /codex-memory-plugin[\\/]+scripts[\\/]/u;
@@ -117,18 +116,6 @@ export function withoutHelperHooks(value) {
     if (kept.length) nextEvents[event] = kept;
   }
   return removed ? { value: { ...value, hooks: nextEvents }, removed } : { value, removed: 0 };
-}
-
-/**
- * How the user types `bin` in PowerShell: the name when PATH finds it, else
- * the call operator on the resolved path (the Codex app's codex.exe is not on
- * PATH, host-codex.md §1), single-quoted with `'` doubled.
- */
-export function codexCommandForUser(ctx, bin) {
-  if (!ctx.platform.isWindows || ctx.platform.which(bin)) return bin;
-  const launch = ctx.resolveCli(bin);
-  if (launch.kind !== "exe") return bin;
-  return `& '${launch.command.replace(/'/gu, "''")}'`;
 }
 
 /**
@@ -179,7 +166,11 @@ function codexFiles(ctx, sel) {
   };
 }
 
-/** Codex clones a git marketplace with git (host-codex.md §4); on win32 only try it when git is there. */
+/**
+ * Codex clones a git marketplace with git (Codex source
+ * core-plugins/src/marketplace_add/install.rs:107-108); on win32 only try it
+ * when git is there.
+ */
 function canUseGitMarketplace(ctx) {
   return ctx.state.sourceMode !== "dev" && (!ctx.platform.isWindows || ctx.hasCli("git"));
 }
@@ -257,12 +248,6 @@ function removeTraeCliConfigs(ctx, sel) {
   const toml = ctx.readText(files.traeToml);
   if (toml === null) return;
   ctx.writeText(files.traeToml, stripTomlTable(toml, TRAE_MCP_TABLE), { mode: 0o600 });
-}
-
-function removeSharedRuntimeIfUnused(ctx) {
-  const { probe } = ctx.platform;
-  if (INTEGRATION_DIRS.some((name) => probe.isDirectory(ctx.paths.integration(name)))) return;
-  ctx.remove(ctx.paths.sharedRuntime);
 }
 
 /** remove_legacy_trae_cli_integration (install.sh:2583-2607). */
@@ -457,11 +442,11 @@ export default {
     const remove = isTraeBin(ctx.platform, sel.bin) ? "uninstall" : "remove";
     const automatic = (ctx.state.codexGitBins || []).includes(sel.bin);
     const restart = ctx.t(`restart ${label}`, `重启 ${label}`);
-    const command = codexCommandForUser(ctx, sel.bin);
+    const command = commandForUser(ctx, sel.bin);
     return {
       harness: sel.publicId || "codex",
       title: label,
-      // Codex runs plugin hooks only after the user trusts them (host-codex.md §2).
+      // Codex runs plugin hooks only after the user trusts them (https://learn.chatgpt.com/docs/hooks.md).
       next: ctx.platform.isWindows && isNativeCodexBin(ctx.platform, sel.bin)
         ? ctx.t(`${restart}, then trust the OpenViking hooks in /hooks (in the Codex app: Settings > Hooks)`,
           `${restart}，然后在 /hooks 中信任 OpenViking hooks（Codex app 中为“设置 > Hooks”）`)

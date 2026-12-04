@@ -25,6 +25,23 @@ export function upperDriveLetter(value) {
 }
 
 /**
+ * The native realpath of a Windows path, kept on the drive it was given on.
+ * A mapped network drive resolves to its `\\server\share` target and a
+ * `subst` drive to the folder behind it (libuv src/win/fs.c,
+ * fs__realpath_handle); the drive letter is the spelling the user and the
+ * host work with, so the input stands then. Throws when the path does not
+ * resolve.
+ */
+export function windowsRealpath(value, realpath = defaultNativeRealpath) {
+  let resolved = realpath(value);
+  // realpath.native may answer with the `\\?\` long-path prefix.
+  if (resolved.startsWith("\\\\?\\") && /^[A-Za-z]:/u.test(resolved.slice(4))) resolved = resolved.slice(4);
+  const drive = /^[A-Za-z]:/u.exec(value)?.[0];
+  if (drive && resolved.slice(0, 2).toUpperCase() !== drive.toUpperCase()) return value;
+  return resolved;
+}
+
+/**
  * The canonical spelling of a cwd on win32: the native realpath when the
  * directory exists, and an upper-case drive letter in any case. "" stays "".
  */
@@ -33,10 +50,8 @@ export function canonicalCwd(value, { platform = process.platform, realpath = de
   if (platform !== "win32" || !raw) return raw;
   let resolved = raw;
   try {
-    resolved = realpath(raw);
+    resolved = windowsRealpath(raw, realpath);
   } catch { /* a directory that is gone keeps the spelling it was given */ }
-  // realpath.native may answer with the `\\?\` long-path prefix.
-  if (resolved.startsWith("\\\\?\\") && /^[A-Za-z]:/u.test(resolved.slice(4))) resolved = resolved.slice(4);
   return upperDriveLetter(resolved);
 }
 

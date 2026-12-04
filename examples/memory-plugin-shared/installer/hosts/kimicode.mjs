@@ -1,6 +1,6 @@
 /**
  * Install step for Kimi Code.
- * Behaviour to reproduce: host-kimicode.md; install.sh:3265-3315 (install),
+ * Behaviour to reproduce: install.sh:3265-3315 (install),
  * :2974-3004 (uninstall), :3698-3729 (validate), :4229-4232 (next steps).
  * Interface: ./index.mjs HostModule.
  *
@@ -10,7 +10,8 @@
  * it in plugins/installed.json. The manifest is the same on every OS: Kimi
  * runs each hook through cmd.exe on Windows (sh elsewhere) with the plugin
  * root as cwd, so `node ./agent-integrations/...` needs no quoting
- * (host-kimicode.md §2).
+ * (@moonshot-ai/kimi-code 2.9.0 dist/main.mjs: runHook spawns with
+ * shell: true, plugin hooks get cwd: record.root).
  */
 
 import fs from "node:fs";
@@ -70,7 +71,7 @@ function switchedOff(ctx, kimiHome) {
 
 /**
  * The hooks Kimi runs, from the installed manifest: cmd.exe on Windows, sh
- * elsewhere, with the plugin root as cwd (host-kimicode.md §2).
+ * elsewhere, with the plugin root as cwd.
  */
 export function kimiRegistrations(platform, manifest, pluginRoot) {
   const form = platform.isWindows ? "cmd" : "sh";

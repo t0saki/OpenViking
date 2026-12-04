@@ -88,8 +88,13 @@ function atomicWrite(file, value, { backup = true, os = "linux" } = {}) {
   if (previous && backup) fs.writeFileSync(`${file}.bak`, previous, { mode: 0o600 });
   // A second writer (or a crashed earlier run) must not share the temp name.
   const tmp = os === "win32" ? `${file}.${process.pid}.${Math.random().toString(36).slice(2)}.tmp` : `${file}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, next, { mode: 0o600 });
-  renameRetrying(tmp, file, os);
+  try {
+    fs.writeFileSync(tmp, next, { mode: 0o600 });
+    renameRetrying(tmp, file, os);
+  } catch (error) {
+    try { fs.rmSync(tmp, { force: true }); } catch {}
+    throw error;
+  }
 }
 
 /**
@@ -121,7 +126,7 @@ export function writeHostJsonConfigs({ kind, hooksPath, mcpPath, root, clientId,
   atomicWrite(mcpPath, mergeJsonMcp(readJson(mcpPath), server), { os });
 
   // The record of this machine's install stays in native paths: only what a
-  // host reads is written with forward slashes (contracts.md §2).
+  // host reads is written with forward slashes.
   const installedManifestPath = path.join(root, "integration.json");
   const previousManifest = readJson(installedManifestPath);
   const now = new Date().toISOString();

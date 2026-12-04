@@ -30,9 +30,10 @@ const INJECTS = new Set(["sessionStart", "userPromptSubmitted"]);
 
 /**
  * Write events that finish inside the hook on this OS. Copilot on Windows
- * contains each hook's process tree in a job object, and a detached worker
- * cannot break away from it, so the worker would die with the hook
- * (host-copilot.md §5). The 25 s budgets fit under the hook's timeoutSec 30.
+ * cleans up each hook's process tree (changelog 1.0.115), and libuv's detached
+ * spawn does not break away from a job
+ * (https://github.com/libuv/libuv/blob/v1.x/src/win/process.c), so the worker
+ * would die with the hook. The 25 s budgets fit under the hook's timeoutSec 30.
  */
 export function copilotSyncEvents(platform) {
   return platform === "win32" ? ["agentStop", "preCompact", "sessionEnd"] : undefined;

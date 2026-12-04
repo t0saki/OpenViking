@@ -176,7 +176,8 @@ export const DEFAULT_TOOL_HINTS = {
 // in one is data (an `ov` argument, an HTTP payload, a grep pattern) as often as
 // a path the model hoped to open, so the command runs and the model gets a notice.
 // Only a name the host's hint table lists is guarded at all, so the PowerShell
-// names reach no host that does not map them (dsh's Windows `pwsh` tool does).
+// names reach only the hosts that map them (dsh's Windows `pwsh` tool, and the
+// PowerShell tool of Claude Code, Qoder and Copilot).
 const SHELL_TOOL_NAMES = new Set(["bash", "shell", "runcommand", "pwsh", "powershell"]);
 
 // `pattern` is where glob looks but what grep looks for: a grep for the text

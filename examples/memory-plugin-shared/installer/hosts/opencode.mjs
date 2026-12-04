@@ -1,11 +1,11 @@
 /**
  * Install step for OpenCode.
- * Behaviour to reproduce: host-opencode.md; install.sh:3490-3542 (install),
+ * Behaviour to reproduce: install.sh:3490-3542 (install),
  * :3767-3794 (validate), :4249-4253 (next steps). Interface: ./index.mjs HostModule.
  *
  * OpenCode loads the plugin in-process from ~/.config/opencode/plugins, so the
  * registration is a file drop plus the `mcp.openviking` fallback entry in its
- * config; it is the same on every OS (host-opencode.md §2-§3).
+ * config; it is the same on every OS.
  *
  * The second half of this file holds the few helpers the Antigravity, Kimi Code,
  * OpenCode, pi and CLI steps share (directory replacement that survives a busy
@@ -17,8 +17,9 @@ import { fileURLToPath } from "node:url";
 
 import { updateOpencodeConfig } from "../../lib/install/jsonc-edit.mjs";
 import { WriteBeforeConfirmError } from "../context.mjs";
-import { DEFAULT_INSTALL_SITE } from "../catalog.mjs";
 import { retryTransient } from "../platform.mjs";
+import { commandPath, nodeCommand } from "../self-copy.mjs";
+import { uninstallCommand as marketplaceUninstallCommand } from "../steps/marketplace-host.mjs";
 
 // ---------------------------------------------------------------------------
 // Helpers the in-process and CLI host steps share
@@ -128,39 +129,33 @@ export function isBusyOutput(platform, text) {
   return platform.isWindows && /\b(EBUSY|EPERM|EACCES)\b/u.test(String(text || ""));
 }
 
-/** The not-done line for an agent that holds its plugin directory open (design-node-core.md §5). */
+/** The not-done line for an agent that holds its plugin directory open. */
 export function quitAndRerun(ctx, label, dir, { uninstall = false } = {}) {
   const where = ctx.platform.shortPath(dir);
   return uninstall
     ? ctx.t(`${label} is using ${where}. Quit ${label} and run the uninstall again.`,
       `${label} 正在使用 ${where}。请退出 ${label} 后重新运行卸载。`)
     : ctx.t(`${label} is using ${where}. Quit ${label} and run the installer again.`,
-      `${label} 正在使用 ${where}。请退出 ${label} 后重新运行安装程序。`);
+      `${label} 正在使用 ${where}。请退出 ${label} 后重新运行本安装脚本。`);
 }
 
-/** `node <script>` as the user types it: `~` path on POSIX, a quoted full path on Windows (cmd and PowerShell both take it). */
+/** `node <script>` as the user types it (self-copy.mjs commandPath). */
 export function nodeCommandHint(ctx, file) {
-  return ctx.platform.isWindows ? `node "${file}"` : `node ${ctx.platform.shortPath(file)}`;
+  return nodeCommand(ctx.platform, file);
 }
 
 /** How to delete files by hand: `rm -rf` on POSIX, Remove-Item in PowerShell. */
 export function removeHint(ctx, files) {
-  if (ctx.platform.isWindows) return `Remove-Item -Recurse -Force ${files.map((file) => `"${file}"`).join(", ")}`;
+  if (ctx.platform.isWindows) return `Remove-Item -Recurse -Force ${files.map((file) => commandPath(ctx.platform, file)).join(", ")}`;
   return `rm -rf ${files.map((file) => ctx.platform.shortPath(file)).join(" ")}`;
 }
 
 /**
  * The uninstall command next steps print (install.sh:4182). Windows runs the
- * engine copy kept under <ovHome>/installer (contracts.md §10).
+ * engine copy kept under <ovHome>/installer.
  */
 export function uninstallCommand(ctx, harness) {
-  const { platform } = ctx;
-  if (platform.isWindows) {
-    const entry = platform.path.join(ctx.paths.engineCopy, "memory-plugin-shared", "installer", "install.mjs");
-    return `node "${entry}" --uninstall --yes --harness ${harness}`;
-  }
-  const site = String(platform.getEnv("OPENVIKING_INSTALL_SITE") || DEFAULT_INSTALL_SITE).replace(/\/$/u, "");
-  return `curl -fsSL ${site}/install | bash -s -- --uninstall --yes --harness ${harness}`;
+  return marketplaceUninstallCommand(ctx, harness);
 }
 
 /** "re-run this installer" (install.sh:4181). */
@@ -251,7 +246,7 @@ export function createOpencodeHost(deps = sharedSteps) {
       ctx.mkdir(p.dirname(dest));
       try {
         if (ctx.state.sourceMode === "dev") {
-          linkPluginDir(ctx, pluginDir, dest);
+          linkPluginDir(ctx, pluginDir, dest, { aside: p.join(configDir, `.openviking-plugin.${process.pid}.previous`) });
         } else {
           // Staged beside plugins/, not in it: OpenCode loads every directory
           // under plugins/, so an interrupted run must not leave a second copy there.
@@ -334,16 +329,16 @@ export function createOpencodeHost(deps = sharedSteps) {
 /**
  * Dev mode points the plugin at the checkout (install.sh:3508-3510). Windows
  * gets a junction: it needs no administrator rights or Developer Mode, unlike
- * a directory symlink (host-opencode.md §4.4).
+ * a directory symlink.
  */
-function linkPluginDir(ctx, target, dest) {
-  try {
-    ctx.remove(dest);
-  } catch (error) {
-    throw busyOr(ctx.platform, error, dest);
-  }
+/**
+ * Dev mode: `dest` becomes a link to the checkout. What was there is renamed
+ * aside first, so a held directory is reported busy with nothing deleted.
+ */
+export function linkPluginDir(ctx, target, dest, { aside, fsImpl = fs } = {}) {
+  removeDir(ctx, dest, { aside, fsImpl });
   assertConfirmed(ctx, "link", dest);
-  fs.symlinkSync(target, dest, pluginLinkType(ctx.platform));
+  fsImpl.symlinkSync(target, dest, pluginLinkType(ctx.platform));
 }
 
 /** The link type for dev mode: a junction on Windows (no admin rights or Developer Mode), a directory symlink elsewhere. */
@@ -356,7 +351,7 @@ export function pluginLinkType(platform) {
  * it drops a spec an older install added and registers the MCP fallback. On
  * win32 the proxy path is written with forward slashes (platform.configPath);
  * OpenCode starts it through cross-spawn with an argv array, so spaces and CJK
- * need no quoting (host-opencode.md §3).
+ * need no quoting (OpenCode source packages/core/src/mcp/stdio.ts:105-114).
  */
 export function opencodeConfigEdit(platform, mcpProxy) {
   return (raw) => updateOpencodeConfig(raw || "", { pluginSpec: "", mcpProxy: platform.configPath(mcpProxy) });

@@ -7,7 +7,7 @@
  * name). Behaviour reproduced: install.sh:607-621 (paths), 3142-3159
  * (install), 3034-3040 (uninstall).
  *
- * Windows (host-copilot.md): the same files under %USERPROFILE%\.copilot or
+ * Windows: the same files under %USERPROFILE%\.copilot or
  * COPILOT_HOME. The renderer writes each hook in the exec form (exec = the
  * pinned node.exe, args, env), which Copilot spawns without a shell, so the
  * integration ids travel in `env` and a profile name with a space or CJK needs

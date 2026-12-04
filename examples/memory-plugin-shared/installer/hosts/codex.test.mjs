@@ -4,8 +4,9 @@ import path from "node:path";
 import test from "node:test";
 
 import codex, {
-  codexBinLabel, codexCommandForUser, codexMarketplaceSource, ensureCodexConfigText, stripTomlTable, withoutHelperHooks,
+  codexBinLabel, codexMarketplaceSource, ensureCodexConfigText, stripTomlTable, withoutHelperHooks,
 } from "./codex.mjs";
+import { commandForUser } from "./claude.mjs";
 import { WIN_HOME, linuxCtx, readCliLog, selection, win32Ctx } from "./support.test.mjs";
 
 const ID = "openviking-memory@openviking";
@@ -132,7 +133,7 @@ test("win32 with git: the git marketplace is tried first", async () => {
 });
 
 // ---------------------------------------------------------------------------
-// win32 decisions (host-codex.md), on Linux through an injected win32 platform.
+// win32 decisions, on Linux through an injected win32 platform.
 
 const JANE = "C:\\Users\\Jane Doe";
 const janeEnv = (extra = {}) => ({
@@ -183,7 +184,7 @@ test("win32 discovery: npm codex.cmd on PATH wins over the app; never codex.ps1;
   assert.equal(launch.kind, "cmd");
   assert.equal(launch.file, `${npmDir}\\codex.cmd`);
   const sel = selection(ctx.platform, "codex", { bin: "codex" });
-  assert.equal(codexCommandForUser(ctx, "codex"), "codex", "on PATH: the plain name");
+  assert.equal(commandForUser(ctx, "codex"), "codex", "on PATH: the plain name");
   assert.equal(codex.nextSteps(ctx, sel).uninstall, `codex plugin remove ${ID}; codex plugin marketplace remove openviking`);
 
   const none = win32Ctx({ env: janeEnv(), confirmed: true });
@@ -201,7 +202,15 @@ test("win32 app-only codex: the uninstall line calls the app's codex.exe by path
   assert.equal(quoted, "& 'C:\\Users\\Jane O''Doe 张三\\AppData\\Local\\OpenAI\\Codex\\bin\\26.1203.1\\codex.exe'");
   assert.equal(codex.nextSteps(ctx, sel).uninstall, `${quoted} plugin remove ${ID}; ${quoted} plugin marketplace remove openviking`);
   // POSIX keeps install.sh's literal.
-  assert.equal(codexCommandForUser({ platform: { isWindows: false } }, "codex"), "codex");
+  assert.equal(commandForUser({ platform: { isWindows: false } }, "codex"), "codex");
+});
+
+test("win32: a CLI the user gave as a path with a space is called with & and single quotes", () => {
+  const exe = "C:\\Program Files\\Acme\\mycodex.exe";
+  const { ctx } = win32Ctx({ files: [exe] });
+  const sel = selection(ctx.platform, "codex", { bin: exe });
+  const quoted = "& 'C:\\Program Files\\Acme\\mycodex.exe'";
+  assert.equal(codex.nextSteps(ctx, sel).uninstall, `${quoted} plugin remove ${ID}; ${quoted} plugin marketplace remove openviking`);
 });
 
 test("win32 sources: \\\\?\\, case and slashes count as the same directory; another directory re-registers", async () => {

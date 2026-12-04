@@ -215,6 +215,16 @@ test("writeHostJsonConfigs with os win32 writes the PowerShell form, and re-inst
   assert.equal(readJson(mcpPath).mcpServers.openviking, undefined);
 });
 
+test("a config write that cannot be renamed into place leaves no temp file behind", (t) => {
+  const dir = tempHome(t);
+  const hooksPath = path.join(dir, "hooks.json");
+  fs.writeFileSync(hooksPath, JSON.stringify({ hooks: { stop: [{ command: "echo mine" }] } }));
+  t.mock.method(fs, "renameSync", () => { throw Object.assign(new Error("EBUSY: resource busy or locked"), { code: "EBUSY" }); });
+  assert.throws(() => removeHostJsonConfigs({ hooksPath, mcpPath: "" }), /EBUSY/u);
+  t.mock.restoreAll();
+  assert.deepEqual(fs.readdirSync(dir), ["hooks.json"]);
+});
+
 test("a POSIX entry left by an earlier install is replaced by the win32 one, and the reverse", (t) => {
   const dir = tempHome(t);
   const common = { kind: "trae", hooksPath: path.join(dir, "h.json"), mcpPath: path.join(dir, "m.json"),
@@ -308,6 +318,13 @@ test("hostInvocation builds each host's process", () => {
     "$OutputEncoding = [System.Text.Encoding]::UTF8; Get-Content -LiteralPath 'C:\\T\\p''1.json' -Raw | & { $input | & node 'x.mjs' stop cursor }");
   const posix = hostInvocation({ form: "claude-shell", command: "echo hi" }, { platform: { isWindows: false, env: {} } });
   assert.deepEqual([posix.file, posix.args], ["/bin/sh", ["-c", "echo hi"]]);
+  // CodeBuddy with Git Bash runs the same command through bash.exe -c; other hosts keep PowerShell.
+  const bash = "C:\\Program Files\\Git\\bin\\bash.exe";
+  const codebuddy = hostInvocation({ host: "codebuddy", form: "powershell", command: 'node "C:/p/x.mjs" stop' }, { platform, gitBash: bash });
+  assert.deepEqual([codebuddy.file, codebuddy.args], [bash, ["-c", 'node "C:/p/x.mjs" stop']]);
+  const qoder = hostInvocation({ host: "qoder", form: "powershell", command: "x" }, { platform, gitBash: bash });
+  assert.equal(qoder.file, "powershell.exe");
+  assert.equal(hostInvocation({ host: "codebuddy", form: "powershell", command: "x" }, { platform }).file, "powershell.exe");
 });
 
 // ---------------------------------------------------------------------------

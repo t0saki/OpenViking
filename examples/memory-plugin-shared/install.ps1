@@ -17,6 +17,10 @@
 #   irm https://openviking.ai/install.ps1 | iex
 # With options:
 #   & ([scriptblock]::Create((irm https://openviking.ai/install.ps1))) --yes --url <server-url> --api-key <key>
+# From cmd, CI or another script, end with `exit $LASTEXITCODE` so the process
+# exit code is the installer's (-Command otherwise exits 0 or 1 by whether the
+# last statement succeeded):
+#   powershell -NoProfile -Command "irm https://openviking.ai/install.ps1 | iex; exit $LASTEXITCODE"
 # --help lists every option. A plain `irm | iex` run reads the same settings
 # from the environment: OPENVIKING_YES=1, OPENVIKING_HARNESS, OPENVIKING_URL,
 # OPENVIKING_API_KEY, OPENVIKING_LANG, OPENVIKING_INSTALL_NODE=1.
@@ -38,7 +42,8 @@
 #   3. Runs `node install.mjs --dist tos` with your arguments (passed as JSON in
 #      OPENVIKING_INSTALL_ARGV, so empty values and quotes arrive intact) and
 #      the system proxy exported as HTTPS_PROXY when none is set, then deletes
-#      the temp directory and hands back the installer's exit code.
+#      the temp directory and leaves the installer's exit code in
+#      $LASTEXITCODE (the process exit code when run with -File).
 #
 # Kept to ASCII and to Windows PowerShell 5.1 syntax: the download hosts serve
 # .ps1 without a charset and 5.1 then misreads UTF-8 (the Chinese text below is
@@ -73,7 +78,10 @@ $OpenVikingInstallResult = @(& {
 
   function Write-Info { param([string]$Message) Write-Host "==> $Message" }
   function Write-Warn { param([string]$Message) Write-Host "!!  $Message" }
-  function Write-Err { param([string]$Message) [Console]::Error.WriteLine("xx  $Message") }
+  # Through the host, as Write-Host is: the console draws it as Unicode (so
+  # Chinese shows whatever the code page) and sends it to stderr when that is
+  # redirected. [Console]::Error would encode it in the console code page.
+  function Write-Err { param([string]$Message) $Host.UI.WriteErrorLine("xx  $Message") }
 
   # ---- arguments ----------------------------------------------------------
 
@@ -167,7 +175,7 @@ $OpenVikingInstallResult = @(& {
   # passes "-y" as the key and is not --yes.
   function Get-LauncherOptions {
     param([string[]]$ArgList, [string]$EnvYes, [string]$EnvInstallNode)
-    $options = @{ Lang = ''; Yes = (Test-EnvSwitch $EnvYes); InstallNode = (Test-EnvSwitch $EnvInstallNode) }
+    $options = @{ Lang = ''; Yes = (Test-EnvSwitch $EnvYes); InstallNode = (Test-EnvSwitch $EnvInstallNode); Help = $false }
     $list = @($ArgList)
     for ($i = 0; $i -lt $list.Count; $i++) {
       $token = $list[$i]
@@ -180,6 +188,7 @@ $OpenVikingInstallResult = @(& {
       }
       if (($token -ceq '--yes') -or ($token -ceq '-y')) { $options.Yes = $true }
       elseif ($token -ceq '--install-node') { $options.InstallNode = $true }
+      elseif (($token -ceq '--help') -or ($token -ceq '-h')) { $options.Help = $true }
     }
     return $options
   }
@@ -231,8 +240,8 @@ $OpenVikingInstallResult = @(& {
   }
 
   # bsdtar by full path: a Git for Windows tar.exe earlier on PATH is GNU tar,
-  # which cannot read zip files (pi.ps1:637-650). A 32-bit PowerShell on 64-bit
-  # Windows sees the real System32 as Sysnative (kimicode.ps1:370-377).
+  # which cannot read zip files. A 32-bit PowerShell on 64-bit Windows sees
+  # the real System32 as Sysnative.
   function Get-SystemTar {
     $root = $env:SystemRoot
     if ([string]::IsNullOrEmpty($root)) { $root = 'C:\Windows' }
@@ -268,7 +277,7 @@ $OpenVikingInstallResult = @(& {
     try {
       Remove-Item -LiteralPath $Path -Recurse -Force
     } catch {
-      # A virus scanner can hold a file just written for a moment (claude.ps1:94-96).
+      # A virus scanner can hold a file just written for a moment.
       Start-Sleep -Seconds 1
       try { Remove-Item -LiteralPath $Path -Recurse -Force } catch { }
     }
@@ -321,7 +330,7 @@ $OpenVikingInstallResult = @(& {
   }
 
   # Node's arch, read from the registry, which sees through x64 emulation on
-  # ARM64 (bun.ps1:17-19).
+  # ARM64.
   function Get-NodeArch {
     $arch = $null
     try {
@@ -353,7 +362,7 @@ $OpenVikingInstallResult = @(& {
   }
 
   # Prepend to the user PATH in HKCU, keeping the unexpanded value and its
-  # REG_EXPAND_SZ type, then tell running programs it changed (uv.ps1:588-621).
+  # REG_EXPAND_SZ type, then tell running programs it changed.
   function Add-UserPath {
     param([string]$Dir)
     $key = 'registry::HKEY_CURRENT_USER\Environment'
@@ -369,9 +378,23 @@ $OpenVikingInstallResult = @(& {
     [Environment]::SetEnvironmentVariable($dummy, [NullString]::Value, 'User')
   }
 
+  # The version of the newest LTS release in <dist>/index.json that has a zip
+  # for this arch, or $null. 5.1's ConvertFrom-Json emits a top-level array as
+  # one object, so the call is parenthesised for @() to enumerate it.
+  function Select-NodeRelease {
+    param([string]$IndexJson, [string]$Arch)
+    $entries = @((ConvertFrom-Json -InputObject $IndexJson))
+    foreach ($entry in $entries) {
+      if ($entry.lts -and (@($entry.files) -contains "win-$Arch-zip") -and ([string]$entry.version -match '^v\d+\.\d+\.\d+$')) {
+        return [string]$entry.version
+      }
+    }
+    return $null
+  }
+
   # The newest LTS zip for this arch from <dist>/index.json, verified against
   # the release's SHASUMS256.txt, unpacked next to its final place and then
-  # moved there (pi.ps1:606-664). Returns the path of node.exe.
+  # moved there. Returns the path of node.exe.
   function Install-NodeZip {
     param([string]$DistBase, [string]$WorkDir)
     $arch = Get-NodeArch
@@ -381,16 +404,8 @@ $OpenVikingInstallResult = @(& {
     $base = $DistBase.TrimEnd('/')
     $client = New-WebClient
     try {
-      $entries = @(ConvertFrom-Json -InputObject ($client.DownloadString("$base/index.json")))
-      $release = $null
-      foreach ($entry in $entries) {
-        if ($entry.lts -and (@($entry.files) -contains "win-$arch-zip") -and ([string]$entry.version -match '^v\d+\.\d+\.\d+$')) {
-          $release = $entry
-          break
-        }
-      }
-      if ($null -eq $release) { throw "$base/index.json lists no LTS release for win-$arch." }
-      $version = [string]$release.version
+      $version = Select-NodeRelease ($client.DownloadString("$base/index.json")) $arch
+      if ($null -eq $version) { throw "$base/index.json lists no LTS release for win-$arch." }
       $name = "node-$version-win-$arch"
       Write-Info ((T 'Downloading Node.js {0} ({1}) from {2}...' '\u6b63\u5728\u4ece {2} \u4e0b\u8f7d Node.js {0}\uff08{1}\uff09...') -f $version, $arch, $base)
       $sums = [IO.Path]::Combine($WorkDir, 'SHASUMS256.txt')
@@ -436,6 +451,16 @@ $OpenVikingInstallResult = @(& {
     return [IO.Path]::Combine($destination, 'node.exe')
   }
 
+  # Where the Node.js MSI installs. winget installs the OS's architecture, but
+  # a 32-bit PowerShell on 64-bit Windows has ProgramFiles set to the (x86)
+  # folder; ProgramW6432 names the native one there and is unset on 32-bit Windows.
+  function Get-ProgramFilesNodeDir {
+    $programFiles = $env:ProgramW6432
+    if ([string]::IsNullOrEmpty($programFiles)) { $programFiles = $env:ProgramFiles }
+    if ([string]::IsNullOrEmpty($programFiles)) { $programFiles = 'C:\Program Files' }
+    return [IO.Path]::Combine($programFiles, 'nodejs')
+  }
+
   # winget installs Node.js for all users, which needs the elevated session it
   # is used from. Returns the path of node.exe, or $null to fall back to the zip.
   function Install-NodeWinget {
@@ -444,12 +469,20 @@ $OpenVikingInstallResult = @(& {
     Write-Info (T 'Installing Node.js LTS with winget...' '\u6b63\u5728\u7528 winget \u5b89\u88c5 Node.js LTS...')
     $result = Invoke-Native $winget.Path @('install', '--id', 'OpenJS.NodeJS.LTS', '--exact', '--source', 'winget',
       '--silent', '--accept-source-agreements', '--accept-package-agreements')
-    $programFiles = $env:ProgramFiles
-    if ([string]::IsNullOrEmpty($programFiles)) { $programFiles = 'C:\Program Files' }
-    $dir = [IO.Path]::Combine($programFiles, 'nodejs')
+    $dir = Get-ProgramFilesNodeDir
     $node = [IO.Path]::Combine($dir, 'node.exe')
     if (($result.Code -eq 0) -and (Test-Path -LiteralPath $node -PathType Leaf)) {
       Add-SessionPath $dir
+      # The MSI also appends npm's global bin directory to the user PATH,
+      # which this session does not see: the installer looks for `ov` there.
+      if (-not [string]::IsNullOrEmpty($env:APPDATA)) {
+        $npmBin = [IO.Path]::Combine($env:APPDATA, 'npm')
+        $present = $false
+        foreach ($entry in @($env:Path -split ';')) {
+          if ($entry.TrimEnd('\') -ieq $npmBin) { $present = $true }
+        }
+        if (-not $present) { $env:Path = $env:Path.TrimEnd(';') + ';' + $npmBin }
+      }
       return $node
     }
     Write-Warn ((T 'winget did not finish (exit code {0}); installing Node.js from the nodejs.org zip instead.' 'winget \u672a\u5b8c\u6210\uff08\u9000\u51fa\u7801 {0}\uff09\uff0c\u6539\u4e3a\u7528 nodejs.org \u7684 zip \u5b89\u88c5 Node.js\u3002') -f $result.Code)
@@ -459,7 +492,7 @@ $OpenVikingInstallResult = @(& {
   function Write-NodeHelp {
     Write-Host (T 'Two ways to get Node.js:' '\u83b7\u53d6 Node.js \u6709\u4e24\u79cd\u65b9\u5f0f\uff1a')
     Write-Host (T '  1. Run: winget install OpenJS.NodeJS.LTS, then open a new PowerShell window and run this command again.' '  1. \u8fd0\u884c winget install OpenJS.NodeJS.LTS\uff0c\u7136\u540e\u6253\u5f00\u65b0\u7684 PowerShell \u7a97\u53e3\u91cd\u65b0\u8fd0\u884c\u672c\u547d\u4ee4\u3002')
-    Write-Host ((T '  2. Run this command again with --install-node (or OPENVIKING_INSTALL_NODE=1) to install Node.js for your user in {0}.' '  2. \u52a0\u4e0a --install-node\uff08\u6216\u8bbe\u7f6e OPENVIKING_INSTALL_NODE=1\uff09\u91cd\u65b0\u8fd0\u884c\u672c\u547d\u4ee4\uff0c\u4e3a\u5f53\u524d\u7528\u6237\u628a Node.js \u5b89\u88c5\u5230 {0}\u3002') -f (Get-PrivateNodeDir))
+    Write-Host ((T '  2. To install Node.js for your user in {0}, run  $env:OPENVIKING_INSTALL_NODE = ''1''  and then this command again (when you pass options, add --install-node instead).' '  2. \u5982\u9700\u4e3a\u5f53\u524d\u7528\u6237\u628a Node.js \u5b89\u88c5\u5230 {0}\uff0c\u5148\u8fd0\u884c  $env:OPENVIKING_INSTALL_NODE = ''1''  \u518d\u91cd\u65b0\u8fd0\u884c\u672c\u547d\u4ee4\uff08\u5e26\u9009\u9879\u8fd0\u884c\u65f6\uff0c\u6539\u4e3a\u52a0\u4e0a --install-node\uff09\u3002') -f (Get-PrivateNodeDir))
   }
 
   # A prompt needs a console on stdin, and Read-Host fails under -NonInteractive.
@@ -472,7 +505,8 @@ $OpenVikingInstallResult = @(& {
   }
 
   # Returns @{ Path; Source } with Source 'winget' or 'zip' when this run
-  # installed Node.js, or $null when there is no usable Node.js.
+  # installed Node.js, @{ Help } when --help was answered without Node.js, or
+  # $null when there is no usable Node.js.
   function Initialize-Node {
     param($Options, [string]$WorkDir)
     $node = Find-Node
@@ -481,6 +515,14 @@ $OpenVikingInstallResult = @(& {
       Write-Err ((T 'OpenViking needs Node.js 22 or newer; this computer has {0}.' 'OpenViking \u9700\u8981 Node.js 22 \u6216\u66f4\u9ad8\u7248\u672c\uff0c\u8fd9\u53f0\u7535\u8111\u4e0a\u662f {0}\u3002') -f $node.Found)
     } else {
       Write-Err (T 'OpenViking needs Node.js 22 or newer.' 'OpenViking \u9700\u8981 Node.js 22 \u6216\u66f4\u9ad8\u7248\u672c\u3002')
+    }
+    # install.sh prints its usage before it looks for Node.js (install.sh:314);
+    # here the usage comes from the engine, so --help without Node.js says
+    # where it is and offers no install unless --install-node asks for one.
+    if ($Options.Help -and -not $Options.InstallNode) {
+      Write-Host (T 'The full option list comes from the installer, which runs on Node.js 22 or newer. Settings also read from the environment: OPENVIKING_YES, OPENVIKING_HARNESS, OPENVIKING_URL, OPENVIKING_API_KEY, OPENVIKING_LANG, OPENVIKING_INSTALL_NODE.' '\u5b8c\u6574\u7684\u9009\u9879\u5217\u8868\u7531\u5b89\u88c5\u811a\u672c\u7ed9\u51fa\uff0c\u5b83\u5728 Node.js 22 \u6216\u66f4\u9ad8\u7248\u672c\u4e0a\u8fd0\u884c\u3002\u4ee5\u4e0b\u8bbe\u7f6e\u4e5f\u53ef\u4ee5\u4ece\u73af\u5883\u53d8\u91cf\u8bfb\u53d6\uff1aOPENVIKING_YES\u3001OPENVIKING_HARNESS\u3001OPENVIKING_URL\u3001OPENVIKING_API_KEY\u3001OPENVIKING_LANG\u3001OPENVIKING_INSTALL_NODE\u3002')
+      Write-NodeHelp
+      return @{ Help = $true }
     }
     $install = $Options.InstallNode
     if ((-not $install) -and (-not $Options.Yes) -and (Test-InteractiveConsole)) {
@@ -581,7 +623,7 @@ $OpenVikingInstallResult = @(& {
         if ($entry) {
           $chosen = @{ Base = $item.Base; Entry = $entry }
         } else {
-          Write-Err ((T '{0} is not the OpenViking installer.' '{0} \u4e0d\u662f OpenViking \u5b89\u88c5\u5668\u3002') -f $item.Url)
+          Write-Err ((T '{0} is not the OpenViking installer.' '{0} \u4e0d\u662f OpenViking \u5b89\u88c5\u811a\u672c\u3002') -f $item.Url)
         }
       }
     } finally {
@@ -593,16 +635,43 @@ $OpenVikingInstallResult = @(& {
     }
     if ($chosen) { return $chosen }
     foreach ($line in $errors) { Write-Err $line }
-    Write-Err ((T 'Could not download the installer from: {0}' '\u65e0\u6cd5\u4ece\u4ee5\u4e0b\u5730\u5740\u4e0b\u8f7d\u5b89\u88c5\u5668\uff1a{0}') -f ($Bases -join ' '))
+    Write-Err ((T 'Could not download the installer from: {0}' '\u65e0\u6cd5\u4ece\u4ee5\u4e0b\u5730\u5740\u4e0b\u8f7d\u5b89\u88c5\u811a\u672c\uff1a{0}') -f ($Bases -join ' '))
     return $null
+  }
+
+  # The user's proxy bypass list (Internet Options > LAN settings > Advanced),
+  # or '' when there is none.
+  function Get-ProxyOverride {
+    try {
+      $key = 'registry::HKEY_CURRENT_USER\Software\Microsoft\Windows\CurrentVersion\Internet Settings'
+      return [string]((Get-Item -LiteralPath $key).GetValue('ProxyOverride', ''))
+    } catch {
+      return ''
+    }
+  }
+
+  # The bypass list as NO_PROXY, after the local addresses: `*.corp.example`
+  # becomes `.corp.example`, a plain host stays. `<local>` (dotless names) and
+  # other wildcards such as `10.*` have no NO_PROXY form and are left out.
+  function ConvertTo-NoProxy {
+    param([string]$Override)
+    $out = New-Object System.Collections.Generic.List[string]
+    foreach ($entry in @('localhost', '127.0.0.1', '::1') + @($Override -split '[;\s]+')) {
+      $value = $entry.Trim()
+      if ($value.StartsWith('*.')) { $value = $value.Substring(1) }
+      if (($value -eq '') -or ($value -eq '<local>') -or $value.Contains('*')) { continue }
+      if (-not $out.Contains($value)) { $out.Add($value) }
+    }
+    return ($out.ToArray() -join ',')
   }
 
   # Node's fetch does not read the Windows proxy settings, so the system proxy
   # for the download site is handed over as HTTPS_PROXY/HTTP_PROXY when the
   # user set none, with NODE_USE_ENV_PROXY=1 to make fetch use it
   # (https://nodejs.org/api/cli.html#node_use_env_proxy1; installer/http.mjs
-  # falls back to curl.exe on a Node without it). Local addresses bypass the
-  # proxy, so a server on this computer stays reachable.
+  # falls back to curl.exe on a Node without it). Local addresses and the
+  # user's bypass list skip the proxy, so a server on this computer or on the
+  # intranet is reached the way Windows reaches it.
   function Get-ProxyEnv {
     param([string]$Base)
     $set = @{}
@@ -619,7 +688,7 @@ $OpenVikingInstallResult = @(& {
           $set['HTTPS_PROXY'] = $value
           $set['HTTP_PROXY'] = $value
           if ([string]::IsNullOrEmpty($env:NO_PROXY) -and [string]::IsNullOrEmpty($env:no_proxy)) {
-            $set['NO_PROXY'] = 'localhost,127.0.0.1,::1'
+            $set['NO_PROXY'] = ConvertTo-NoProxy (Get-ProxyOverride)
           }
           $have = $true
         }
@@ -664,7 +733,7 @@ $OpenVikingInstallResult = @(& {
       Write-Err ((T 'OpenViking needs Windows PowerShell 5.1 or PowerShell 7; this is PowerShell {0}.' 'OpenViking \u9700\u8981 Windows PowerShell 5.1 \u6216 PowerShell 7\uff0c\u5f53\u524d\u662f PowerShell {0}\u3002') -f $psVersion)
       return 1
     }
-    # Windows PowerShell 5.1 may not offer TLS 1.2 by default (kimicode.ps1:22).
+    # Windows PowerShell 5.1 may not offer TLS 1.2 by default.
     [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
 
     $workDir = [IO.Path]::Combine([IO.Path]::GetTempPath(), 'openviking-install-' + [guid]::NewGuid().ToString('N'))
@@ -679,9 +748,10 @@ $OpenVikingInstallResult = @(& {
         return 1
       }
       if ($null -eq $node) { return 1 }
+      if ($node.Help) { return 0 }
 
       $bases = @(Get-DownloadBases)
-      Write-Info (T 'Downloading the OpenViking installer...' '\u6b63\u5728\u4e0b\u8f7d OpenViking \u5b89\u88c5\u5668...')
+      Write-Info (T 'Downloading the OpenViking installer...' '\u6b63\u5728\u4e0b\u8f7d OpenViking \u5b89\u88c5\u811a\u672c...')
       $engine = Get-Engine $bases $workDir
       if ($null -eq $engine) { return 1 }
 
@@ -689,10 +759,17 @@ $OpenVikingInstallResult = @(& {
       $environment['OPENVIKING_INSTALL_ARGV'] = ConvertTo-JsonArray $ArgList
       $environment['OPENVIKING_DOWNLOAD_BASE'] = $engine.Base
       $environment['OPENVIKING_INSTALLER_REEXEC'] = '0'
+      # The language this launcher chose from the display language, so the
+      # engine's default matches it (installer/i18n.mjs).
+      $environment['OPENVIKING_LANG_DETECTED'] = $OvLang
       # Set only when this run installed Node.js, so the engine can say that
       # agents already open need a restart to find it.
       $environment['OPENVIKING_NODE_SOURCE'] = $null
       if ($node.Source) { $environment['OPENVIKING_NODE_SOURCE'] = $node.Source }
+      # The engine writes hook commands for the node.exe it finds first on
+      # PATH, so the one checked above goes first even when an older one came
+      # before it (machine PATH entries precede the user's).
+      $environment['PATH'] = [IO.Path]::GetDirectoryName($node.Path) + [IO.Path]::PathSeparator + $env:PATH
       return (Invoke-Engine $node.Path $engine.Entry $environment)
     } finally {
       Remove-TreeQuietly $workDir

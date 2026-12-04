@@ -8,7 +8,7 @@
  * :1448-1465, Desktop :1467-1539, plan :4104-4113, validation :3819-3852,
  * next steps :4258-4274.
  *
- * Windows (host-dsh.md §4): the npm CLI is `dsh.cmd`, started through
+ * Windows: the npm CLI is `dsh.cmd`, started through
  * cli-launch; Desktop's command is
  * %LOCALAPPDATA%\Programs\DeepSeek Harness\resources\runtime\cli\bin\dsh.cmd
  * (catalog cli.known) or OPENVIKING_DSH_DESKTOP_CLI; Desktop keeps running in
@@ -22,6 +22,7 @@ import fs from "node:fs";
 import { powershellArg } from "../../lib/install/registrations.mjs";
 import { DSH_PACKAGE, harness } from "../catalog.mjs";
 import { detectHarness } from "../detect.mjs";
+import { syncSharedRuntime } from "../steps/agent-integration.mjs";
 
 const DEFAULT_PROFILE = "web";
 const DESKTOP_PROFILE = "desktop";
@@ -29,18 +30,20 @@ const RUNTIME_MARKER = "openviking-memory-runtime";
 const TARBALL = "openviking-dsh-memory-plugin.tgz";
 // pgrep pattern for Desktop's main process (install.sh:1475).
 const MAC_DESKTOP_PROCESS = "DeepSeek Harness\\.app/Contents/MacOS/DeepSeek Harness( -psn_[0-9_]+)?$";
-// Desktop's main process on Windows: the app exe; no double quotes, so Node's
-// argument quoting cannot change it.
-const WIN_DESKTOP_QUERY = "Get-CimInstance Win32_Process -Filter 'Name=''DeepSeek Harness.exe''' | ForEach-Object { $_.CommandLine }";
+// Every process of the app exe as `<pid>\t<parent pid>\t<command line>`; no
+// double quotes, so Node's argument quoting cannot change it.
+const WIN_DESKTOP_QUERY = "Get-CimInstance Win32_Process -Filter 'Name=''DeepSeek Harness.exe''' | ForEach-Object "
+  + "{ [string]$_.ProcessId + [char]9 + [string]$_.ParentProcessId + [char]9 + $_.CommandLine }";
 // Desktop's per-user NSIS installer records InstallLocation under an HKCU
 // uninstall key whose name (the appId GUID) is not known here, so every
 // InstallLocation is listed and the one holding Desktop's dsh.cmd wins
-// (host-dsh.md §1, apps/desktop/scripts/installer.nsh:263). UTF-8 output so a
+// (deepseek-harness apps/desktop/scripts/installer.nsh:263). UTF-8 output so a
 // CJK user name survives; Node decodes stdout as UTF-8.
 const WIN_INSTALL_LOCATIONS_QUERY = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; "
   + "Get-ItemProperty -Path 'HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\*' -ErrorAction SilentlyContinue "
   + "| Where-Object { $_.InstallLocation } | ForEach-Object { $_.InstallLocation }";
-// Desktop's dsh command below its install directory (host-dsh.md §1).
+// Desktop's dsh command below its install directory
+// (deepseek-harness apps/desktop/tests/command-management.spec.ts:27).
 const WIN_DESKTOP_CLI_IN_INSTALL = ["resources", "runtime", "cli", "bin", "dsh.cmd"];
 
 // ---------------------------------------------------------------------------
@@ -90,13 +93,22 @@ export function resolveDesktopCli(platform, spec = harness("dsh-desktop"), { ins
 }
 
 /**
- * Which Win32_Process command lines are Desktop's main process: Electron's
- * helpers carry `--type=`, its Host `--expose-internals`, and the bundled
- * dsh command starts the same exe on a script under resources\runtime\cli.
+ * Whether WIN_DESKTOP_QUERY's lines include Desktop's main process: Electron's
+ * helpers carry `--type=`, its Host and the bundled dsh command (dsh.cmd runs
+ * the exe with ELECTRON_RUN_AS_NODE) `--expose-internals`, and a process the
+ * app exe started itself, such as a stdio MCP server of a dsh terminal
+ * session, is a child, not Desktop.
  */
-export function desktopMainRunning(commandLines) {
-  return String(commandLines).split(/\r?\n/u).map((line) => line.trim()).filter(Boolean)
-    .some((line) => !line.includes("--type=") && !line.includes("--expose-internals") && !/[\\/]resources[\\/]runtime[\\/]cli[\\/]/iu.test(line));
+export function desktopMainRunning(lines) {
+  const processes = String(lines).split(/\r?\n/u).map((line) => line.trim()).filter(Boolean).map((line) => {
+    // A process of another user has no readable command line: `<pid>\t<parent>` only.
+    const match = /^(\d+)\t(\d+)(?:\t([\s\S]*))?$/u.exec(line);
+    return match ? { pid: match[1], parent: match[2], command: match[3] || "" } : { pid: "", parent: "", command: line };
+  });
+  const pids = new Set(processes.map((entry) => entry.pid).filter(Boolean));
+  return processes.some(({ parent, command }) => command !== "" && !command.includes("--type=")
+    && !command.includes("--expose-internals") && !/[\\/]resources[\\/]runtime[\\/]cli[\\/]/iu.test(command)
+    && !(parent && pids.has(parent)));
 }
 
 /**
@@ -159,7 +171,7 @@ function pasteSpec(ctx, spec) {
 /**
  * The npm dsh as the user types it. On win32 that is the found file's name
  * (`dsh.cmd`), so PowerShell does not pick npm's dsh.ps1, which the execution
- * policy may block (host-dsh.md §4.3).
+ * policy may block.
  */
 function npmDshTyped(ctx) {
   const found = ctx.platform.isWindows ? npmDshPath(ctx.platform) : null;
@@ -207,25 +219,15 @@ function npmDshCommand(ctx) {
   return ctx.platform.isWindows ? npmDshPath(ctx.platform) : "dsh";
 }
 
-/** sync_shared_runtime (install.sh:3550-3557): regenerate the shared copies in a checkout. */
-async function syncSharedRuntime(ctx, bundleRoot) {
-  const { path, probe, execPath } = ctx.platform;
-  const shared = path.join(bundleRoot, "memory-plugin-shared");
-  if (!probe.isDirectory(shared)) return true;
-  const repo = path.resolve(shared, "..", "..");
-  const script = path.join(shared, "sync.mjs");
-  if (!probe.isFile(script) || !probe.isDirectory(path.join(repo, "examples", "memory-plugin-shared"))) return true;
-  return ok(await ctx.runCli(execPath, [script]));
-}
-
 /** dsh_pack_local (install.sh:1573-1599): the checkout packed under a content-named path, or null. */
-async function packLocal(ctx, dir, bundleRoot) {
+async function packLocal(ctx, dir) {
   const { path, probe } = ctx.platform;
   if (!ctx.hasCli("npm")) {
     ctx.warn(ctx.t("npm not found; installing the published dsh package instead of the local checkout.", "未找到 npm，将安装已发布的 dsh 包而非本地 checkout。"));
     return null;
   }
-  if (!(await syncSharedRuntime(ctx, bundleRoot))) return null;
+  // sync_shared_runtime (install.sh:3550-3557): regenerate the shared copies in a checkout.
+  try { await syncSharedRuntime(ctx); } catch { return null; }
   let fingerprint;
   try {
     fingerprint = sourceFingerprint(dir, { join: (a, b) => path.join(a, b) });
@@ -256,7 +258,7 @@ async function selectSpec(ctx, command, profile) {
     const bundleRoot = await ctx.bundle.ensure();
     const local = ctx.platform.path.join(bundleRoot, "dsh-memory-plugin");
     if (ctx.platform.probe.isDirectory(local)) {
-      const packed = await packLocal(ctx, local, bundleRoot);
+      const packed = await packLocal(ctx, local);
       if (packed) {
         spec = packed;
         origin = local;

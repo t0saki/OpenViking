@@ -32,7 +32,7 @@ export function goldenFile(host, os) {
 function traeMcp(client, os) {
   const app = client === "trae-cn" ? "Trae CN" : "Trae";
   if (os === "darwin") return `~/Library/Application Support/${app}/User/mcp.json`;
-  // %APPDATA%\Trae[ CN]\User (host-trae.md §1).
+  // %APPDATA%\Trae[ CN]\User, where TRAE keeps its user settings.
   if (os === "win32") return `~/AppData/Roaming/${app}/User/mcp.json`;
   return `~/.${client}/mcp.json`;
 }

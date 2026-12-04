@@ -13,7 +13,7 @@
  * JSON escaping and the shells (cmd, PowerShell, Git Bash) a registration may
  * pass through. Tests that write real files therefore run with the platform of
  * the machine they run on; win32 branches are exercised through pure
- * functions and plan mode (see contracts.md).
+ * functions and plan mode.
  */
 
 import { spawnSync } from "node:child_process";
@@ -113,6 +113,11 @@ export function memoryProbe({ files = [], dirs = [], caseInsensitive = false, pa
 // fnm puts a per-shell link to the active Node under this directory and
 // removes it when that shell ends (https://github.com/Schniz/fnm, `fnm env`).
 const FNM_MULTISHELL = /[\\/]fnm_multishells[\\/]/iu;
+
+/** Whether a node path is an fnm per-shell link, gone once its shell ends. */
+export function isTransientNodeLink(file) {
+  return FNM_MULTISHELL.test(String(file || ""));
+}
 
 function stripQuotes(value) {
   const entry = String(value || "").trim();
@@ -232,9 +237,9 @@ export function createPlatform({
       const star = parts.indexOf("*");
       if (star === -1) { out.push(resolved); continue; }
       const parent = parts.slice(0, star).join(flavour.sep) || flavour.sep;
-      // Newest first. Codex app build directories are hashes, not versions
-      // (helper.md), so the directory's modification time decides; names
-      // compare numerically only to break a tie.
+      // Newest first. Codex app build directories are hashes, not versions,
+      // so the directory's modification time decides; names compare
+      // numerically only to break a tie.
       const mtime = (name) => probe.mtimeMs?.(flavour.join(parent, name)) || 0;
       const names = probe.readdir(parent)
         .sort((a, b) => mtime(b) - mtime(a) || b.localeCompare(a, undefined, { numeric: true }));
@@ -310,13 +315,14 @@ export function createPlatform({
   /**
    * Whether two paths name the same file as this OS compares them. win32:
    * case-insensitive, separators unified, the `\\?\` prefix Codex's
-   * canonicalize adds stripped (host-codex.md §4).
+   * canonicalize adds stripped.
    */
   function samePath(a, b) {
     if (!a || !b) return false;
     const norm = (p) => {
       let text = String(p);
-      if (isWindows) text = text.replace(/^\\\\\?\\/u, "").replace(/\//gu, "\\");
+      // \\?\UNC\srv\share (and \\.\UNC\) is \\srv\share; \\?\C:\ is C:\.
+      if (isWindows) text = text.replace(/^\\\\[?.]\\UNC\\/iu, "\\\\").replace(/^\\\\\?\\/u, "").replace(/\//gu, "\\");
       text = flavour.normalize(text).replace(/[\\/]+$/u, "");
       return isWindows ? text.toLowerCase() : text;
     };
@@ -330,6 +336,10 @@ export function createPlatform({
     return isWindows ? prefix : flavour.join(prefix, "bin");
   }
 
+  // System tools are started by full path: a bare name would be looked up in
+  // the working directory before PATH (libuv's search order on Windows).
+  const system32 = () => flavour.join(nonEmpty("SystemRoot") || nonEmpty("windir") || "C:\\Windows", "System32");
+
   /**
    * The command that unpacks a zip into an existing directory.
    * win32: the tar.exe that ships with Windows 10+, by full path so a Git
@@ -337,25 +347,37 @@ export function createPlatform({
    */
   function extractZipCommand(zipFile, destDir) {
     if (isWindows) {
-      const systemRoot = nonEmpty("SystemRoot") || nonEmpty("windir") || "C:\\Windows";
-      return { command: flavour.join(systemRoot, "System32", "tar.exe"), args: ["-xf", zipFile, "-C", destDir] };
+      return { command: flavour.join(system32(), "tar.exe"), args: ["-xf", zipFile, "-C", destDir] };
     }
     return { command: "unzip", args: ["-q", zipFile, "-d", destDir] };
+  }
+
+  /** win32: the signed-in user's SID from `whoami /user`, or null. */
+  function currentUserSid() {
+    const who = spawnSyncImpl(flavour.join(system32(), "whoami.exe"), ["/user", "/fo", "csv", "/nh"], {
+      encoding: "utf8",
+      windowsHide: true,
+    });
+    return /"(S-1-[0-9-]+)"\s*$/u.exec(String(who?.stdout || ""))?.[1] || null;
   }
 
   /**
    * Restrict a credentials file to the current user. POSIX: chmod 600.
    * win32: best-effort icacls (the profile ACL already keeps others out);
-   * a failure is not an error. Returns whether the restriction applied.
+   * a failure is not an error. The grant names the user's SID: a bare user
+   * name can resolve to a local account of the same name before the domain
+   * one. Inheritance is only removed once that SID is known, so a failed
+   * lookup never leaves the file without an entry for its user. Returns
+   * whether the restriction applied.
    */
   function restrictToUser(file) {
     if (!isWindows) {
       try { fs.chmodSync(file, 0o600); return true; } catch { return false; }
     }
-    const user = nonEmpty("USERNAME");
-    if (!user) return false;
     try {
-      const result = spawnSyncImpl("icacls", [file, "/inheritance:r", "/grant:r", `${user}:F`], {
+      const sid = currentUserSid();
+      if (!sid) return false;
+      const result = spawnSyncImpl(flavour.join(system32(), "icacls.exe"), [file, "/inheritance:r", "/grant:r", `*${sid}:F`], {
         stdio: "ignore",
         windowsHide: true,
       });
@@ -370,14 +392,21 @@ export function createPlatform({
    * install.sh's `command -v node` (install.sh:4317), which stays valid when a
    * package manager upgrades Node where execPath (the resolved binary) may not.
    * win32: only a node.exe (exec-form hosts cannot start a node.cmd shim
-   * without a shell), and an fnm per-shell link is followed to the real binary,
-   * since the link disappears with the shell that ran the installer.
+   * without a shell). An fnm per-shell link disappears with the shell that ran
+   * the installer, so it is replaced by fnm's default alias when that is the
+   * same binary (it survives `fnm uninstall` of the version it pointed at
+   * once the default moves on), else by the real binary.
    */
   function resolveNodeBin() {
     if (!isWindows) return which("node") || execPath;
     const onPath = which("node");
     const candidate = onPath && flavour.extname(onPath).toLowerCase() === ".exe" ? onPath : execPath;
-    return FNM_MULTISHELL.test(candidate) ? probe.realpath(candidate) : candidate;
+    if (!isTransientNodeLink(candidate)) return candidate;
+    const real = probe.realpath(candidate);
+    // fnm's base directory: FNM_DIR, else %APPDATA%\fnm (https://github.com/Schniz/fnm).
+    const alias = flavour.join(nonEmpty("FNM_DIR") || flavour.join(appData, "fnm"), "aliases", "default", "node.exe");
+    if (probe.isFile(alias) && samePath(probe.realpath(alias), real)) return alias;
+    return real;
   }
 
   /** Whether an fs error is a transient lock worth retrying on this OS. */
@@ -436,17 +465,32 @@ function sleepSync(ms) {
  * win32 the rename is retried for about a second when another process holds
  * the target (EPERM/EACCES/EBUSY). Text is written as UTF-8 without a BOM.
  *
+ * Like the in-place writes install.sh makes, a symlinked file (a dotfiles
+ * link) stays a link: the real file gets the content. POSIX: an existing
+ * file keeps its mode; `mode` (less the umask) replaces it, and a new file
+ * gets 0644 less the umask.
+ *
  * @param {ReturnType<typeof createPlatform>} platform
  * @param {string} file
  * @param {string|Buffer} data
  * @param {{mode?: number, fsImpl?: typeof fs}} [options]
  */
-export function writeFileAtomic(platform, file, data, { mode = 0o644, fsImpl = fs } = {}) {
-  fsImpl.mkdirSync(platform.path.dirname(file), { recursive: true });
-  const tmp = `${file}.${process.pid}.${Math.random().toString(36).slice(2, 10)}.tmp`;
+export function writeFileAtomic(platform, file, data, { mode, fsImpl = fs } = {}) {
+  let target = file;
+  try { target = fsImpl.realpathSync(file); } catch {}
+  let kept;
+  if (mode === undefined && !platform.isWindows) {
+    try { kept = fsImpl.statSync(target).mode & 0o777; } catch {}
+  }
+  fsImpl.mkdirSync(platform.path.dirname(target), { recursive: true });
+  const tmp = `${target}.${process.pid}.${Math.random().toString(36).slice(2, 10)}.tmp`;
   // No mode bits on win32: chmod there only toggles read-only.
-  fsImpl.writeFileSync(tmp, data, platform.isWindows ? undefined : { mode });
-  retryTransient(platform, () => fsImpl.renameSync(tmp, file), () => {
+  fsImpl.writeFileSync(tmp, data, platform.isWindows ? undefined : { mode: mode ?? kept ?? 0o644 });
+  // The umask applies to a new file, not to the mode an existing one keeps.
+  if (kept !== undefined) {
+    try { fsImpl.chmodSync(tmp, kept); } catch {}
+  }
+  retryTransient(platform, () => fsImpl.renameSync(tmp, target), () => {
     try { fsImpl.rmSync(tmp, { force: true }); } catch {}
   });
 }

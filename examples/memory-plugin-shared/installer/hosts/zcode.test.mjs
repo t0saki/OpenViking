@@ -120,7 +120,7 @@ function useCheckoutTemplates(t) {
 test("win32: paths and plan under the profile, for every home", () => {
   for (const home of WIN_HOMES) {
     const { ctx, sel } = win32Setup({ home });
-    // ZCode resolves config.json through os.homedir(), which is USERPROFILE (host-zcode.md §1).
+    // ZCode resolves config.json through os.homedir(), which is USERPROFILE.
     assert.equal(sel.paths.config, `${home}\\.zcode\\cli\\config.json`);
     assert.equal(sel.paths.skills, `${home}\\.zcode\\skills`);
     zcode.plan(ctx, sel);
@@ -157,7 +157,7 @@ test("win32: hooks are the shell-free process form with timeoutMs; MCP carries t
     const regs = zcode.registrations(ctx, sel);
     const root = `${slashes(home)}/.openviking/agent-integrations/zcode`;
     const hooks = regs.filter((reg) => reg.role === "hook");
-    // host-zcode.md §2: one group per event, the same timeouts as the POSIX template, in milliseconds.
+    // One group per event, the same timeouts as the POSIX template, in milliseconds.
     assert.deepEqual(hooks.map(({ event, matcher, form, command, args, timeoutMs }) => ({ event, matcher, form, command, args, timeoutMs })), [
       { event: "SessionStart", matcher: undefined, form: "process", command: "C:/Program Files/nodejs/node.exe",
         args: [`${root}/scripts/hook.mjs`, "session-start", "zcode"], timeoutMs: 30000 },
@@ -267,7 +267,7 @@ test("win32: next steps are PowerShell-pasteable for every home", async () => {
     assert.equal(step.next, "restart ZCode");
     assert.equal(step.verify, 'node "$env:USERPROFILE\\.openviking\\agent-integrations\\zcode\\scripts\\ov-memory-doctor.mjs"');
     assert.equal(step.uninstall,
-      `node "${home}\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness zcode`);
+      `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness zcode`);
   }
   const zh = win32Setup({ home: "C:\\Users\\张三" });
   const zhCtx = createContext({ platform: zh.platform, lang: "zh", io: quietIo(), state: {} });

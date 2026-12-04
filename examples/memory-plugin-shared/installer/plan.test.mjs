@@ -5,9 +5,9 @@ import test from "node:test";
 import { UNSET } from "./catalog.mjs";
 import { createContext } from "./context.mjs";
 import { detectLangDefault, langFromLocale } from "./i18n.mjs";
-import { planEntryLines, planLines, printPlan, warnDefaultConnection } from "./plan.mjs";
+import { confirmPlan, planEntryLines, planLines, printPlan, warnDefaultConnection } from "./plan.mjs";
 import { createPlatform, memoryProbe } from "./platform.mjs";
-import { installCommand, rerunCommand, uninstallCommand } from "./self-copy.mjs";
+import { installCommand, rerunCommand } from "./self-copy.mjs";
 import { nextStepLines, onboardingUrl, printSummary } from "./summary.mjs";
 
 function capture() {
@@ -15,11 +15,12 @@ function capture() {
   return { stream: { write: (s) => { text += s; return true; } }, text: () => text };
 }
 
-function windowsCtx(lang = "en") {
+function windowsCtx(lang = "en", env = {}) {
   const out = capture();
   const platform = createPlatform({
     os: "win32",
-    env: { USERPROFILE: "C:\\Users\\Jane O'Doe 张三", PATH: "C:\\bin" },
+    env: { USERPROFILE: "C:\\Users\\Jane O'Doe 张三", PATH: "C:\\bin", ...env },
+    execPath: "C:\\Users\\Jane O'Doe 张三\\AppData\\Local\\OpenViking\\node\\node.exe",
     probe: memoryProbe({ caseInsensitive: true, pathFlavour: path.win32 }),
   });
   const ctx = createContext({ platform, lang, options: { url: "", apiKey: UNSET }, io: { stdout: out.stream, stderr: out.stream, color: false } });
@@ -71,11 +72,13 @@ test("Windows: the default-connection notice shows the PowerShell re-run command
 
 test("uninstall and re-run commands per OS", () => {
   const linux = createPlatform({ os: "linux", env: { HOME: "/home/u" } });
-  assert.equal(uninstallCommand(linux, "https://openviking.ai"), "curl -fsSL https://openviking.ai/install | bash -s -- --uninstall --yes --harness");
   assert.equal(installCommand(linux, "https://openviking.ai"), "curl -fsSL https://openviking.ai/install | bash -s --");
   const win = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\U" } });
-  assert.equal(uninstallCommand(win, "https://openviking.ai"),
-    'node "C:\\Users\\U\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness');
+  assert.equal(installCommand(win, "https://openviking.ai"),
+    'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs"');
+  // PowerShell expands `$` inside double quotes: a home outside the profile with one is a literal.
+  const dollar = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\U", OPENVIKING_HOME: "D:\\a$b" } });
+  assert.equal(installCommand(dollar, "https://openviking.ai"), "node 'D:\\a$b\\installer\\memory-plugin-shared\\installer\\install.mjs'");
   assert.equal(rerunCommand(linux, "https://openviking.ai"), installCommand(linux, "https://openviking.ai"));
   assert.equal(rerunCommand(win, "https://openviking.ai"), "& ([scriptblock]::Create((irm https://openviking.ai/install.ps1)))");
 });
@@ -115,5 +118,38 @@ test("language: OPENVIKING_LANG > LC_ALL > LANG; macOS defaults and the Windows 
   const win = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\U" } });
   assert.equal(detectLangDefault(win, { intlLocale: () => "zh-Hans-CN" }), "zh");
   assert.equal(detectLangDefault(win, { intlLocale: () => "en-US" }), "en");
+  // The launcher's language wins over the regional-format locale and LANG, but not OPENVIKING_LANG.
+  const hinted = (env) => createPlatform({ os: "win32", env: { USERPROFILE: "C:\\U", ...env } });
+  assert.equal(detectLangDefault(hinted({ OPENVIKING_LANG_DETECTED: "en" }), { intlLocale: () => "zh-CN" }), "en");
+  assert.equal(detectLangDefault(hinted({ OPENVIKING_LANG_DETECTED: "zh", LANG: "en_US.UTF-8" }), { intlLocale: () => "en-US" }), "zh");
+  assert.equal(detectLangDefault(hinted({ OPENVIKING_LANG_DETECTED: "zh", OPENVIKING_LANG: "en" })), "en");
+  assert.equal(detectLangDefault(linux({ OPENVIKING_LANG_DETECTED: "zh", LANG: "en_US.UTF-8" })), "en", "only the Windows launcher sets it");
   assert.equal(langFromLocale("en_HK.zh_TW"), "zh");
+});
+
+test("summary on win32: a Node.js the launcher just installed asks for new terminals, once, before Not done", () => {
+  const notice = /Node\.js was just installed: close and reopen your terminals/u;
+  const installed = windowsCtx("en", { OPENVIKING_NODE_SOURCE: "zip" });
+  installed.ctx.notDone("x");
+  printSummary(installed.ctx, installed.run);
+  assert.match(installed.out.text(), notice);
+  assert.ok(installed.out.text().search(notice) < installed.out.text().indexOf("Not done:"));
+  const present = windowsCtx("en");
+  printSummary(present.ctx, present.run);
+  assert.doesNotMatch(present.out.text(), notice);
+  const out = capture();
+  const linux = createPlatform({ os: "linux", env: { HOME: "/h", OPENVIKING_NODE_SOURCE: "zip" } });
+  const ctx = createContext({ platform: linux, io: { stdout: out.stream, stderr: out.stream, color: false } });
+  printSummary(ctx, { io: { stdout: out.stream, stderr: out.stream, color: false } });
+  assert.doesNotMatch(out.text(), notice);
+});
+
+test("cancel at the review: after the launcher installed Node.js it says that stays", async () => {
+  const cancel = (ctx) => { ctx.ui = { ...ctx.ui, menu: async () => 1 }; return confirmPlan(ctx); };
+  const installed = windowsCtx("en", { OPENVIKING_NODE_SOURCE: "zip" });
+  await assert.rejects(cancel(installed.ctx), (error) => error.exitCode === 0);
+  assert.match(installed.out.text(), /Cancelled; nothing else was changed \(Node\.js was installed in C:\\Users\\Jane O'Doe 张三\\AppData\\Local\\OpenViking\\node\)\./u);
+  const present = windowsCtx("en");
+  await assert.rejects(cancel(present.ctx), (error) => error.exitCode === 0);
+  assert.match(present.out.text(), /Cancelled; nothing was changed\./u);
 });

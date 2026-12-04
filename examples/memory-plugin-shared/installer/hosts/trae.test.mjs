@@ -63,7 +63,7 @@ test("TRAE and TRAE CN keep install.sh's MCP location per OS", () => {
   assert.equal(selection(linux, "trae-cn").paths.mcp, "/home/u/.trae-cn/mcp.json");
   assert.equal(selection(darwin, "trae").paths.mcp, "/Users/u/Library/Application Support/Trae/User/mcp.json");
   assert.equal(selection(darwin, "trae-cn").paths.mcp, "/Users/u/Library/Application Support/Trae CN/User/mcp.json");
-  // host-trae.md §1: hooks stay in the profile, MCP is under %APPDATA%.
+  // Hooks stay in the profile, MCP is under %APPDATA%.
   assert.equal(selection(win, "trae").paths.hooks, `${WIN_HOME}\\.trae\\hooks.json`);
   assert.equal(selection(win, "trae").paths.mcp, `${WIN_HOME}\\AppData\\Roaming\\Trae\\User\\mcp.json`);
   assert.equal(selection(win, "trae-cn").paths.mcp, `${WIN_HOME}\\AppData\\Roaming\\Trae CN\\User\\mcp.json`);

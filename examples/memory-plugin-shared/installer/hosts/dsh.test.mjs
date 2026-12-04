@@ -43,10 +43,17 @@ test("win32: Desktop's command from the env override, then its install location"
 
 test("Win32_Process lines: only the main Desktop process counts as running", () => {
   const exe = '"C:\\Users\\J\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe"';
-  assert.equal(desktopMainRunning(`${exe}\r\n`), true);
-  assert.equal(desktopMainRunning(`${exe} --type=renderer --lang=en\r\n${exe} --type=gpu-process\r\n`), false);
-  assert.equal(desktopMainRunning(`${exe} --expose-internals host.js\r\n`), false);
-  assert.equal(desktopMainRunning(`${exe} "C:\\Users\\J\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\dsh.js" plugin ls\r\n`), false);
+  const row = (pid, parent, command) => `${pid}\t${parent}\t${command}\r\n`;
+  assert.equal(desktopMainRunning(row(10, 1, exe)), true);
+  assert.equal(desktopMainRunning(row(10, 1, exe) + row(11, 10, `${exe} --type=renderer --lang=en`)), true);
+  assert.equal(desktopMainRunning(row(11, 10, `${exe} --type=renderer --lang=en`) + row(12, 10, `${exe} --type=gpu-process`)), false);
+  assert.equal(desktopMainRunning(row(20, 1, `${exe} --expose-internals host.js`)), false);
+  assert.equal(desktopMainRunning(row(21, 1, `${exe} "C:\\Users\\J\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\dsh.js" plugin ls`)), false);
+  // A dsh terminal session (Desktop's dsh.cmd) and the stdio MCP proxy it started: no Desktop window.
+  const cli = '"C:\\Users\\J\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\..\\..\\..\\..\\DeepSeek Harness.exe" --expose-internals "C:\\x\\app.asar\\dsh\\cli.js"';
+  const proxy = `${exe.slice(1, -1)} C:\\Users\\J\\.dsh\\profiles\\web\\node_modules\\@openviking\\dsh-memory-plugin\\servers\\mcp-proxy.mjs`;
+  assert.equal(desktopMainRunning(row(30, 5, cli) + row(31, 30, proxy)), false);
+  assert.equal(desktopMainRunning(row(40, 1, "")), false, "another user's process: no command line");
   assert.equal(desktopMainRunning("\r\n"), false);
 });
 
@@ -101,7 +108,7 @@ test("no dsh CLI: Not done, nothing run", async (t) => {
 
 test("win32 Desktop: found, running → warned without a tty, plugin add through its dsh.cmd, tray wording", async () => {
   const manifest = `${WIN_HOME}\\.dsh\\profiles\\desktop\\package.json`;
-  const main = '"C:\\Users\\J\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe"\r\n';
+  const main = '10\t1\t"C:\\Users\\J\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe"\r\n';
   const { ctx, calls, out } = win32Ctx({
     files: [DESKTOP_CMD, manifest, "C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe"],
     env: { PATH: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0" },
@@ -266,7 +273,7 @@ test("win32 Desktop still running after the user was asked to quit it: not chang
     files: [cli, powershell, `${JANE}\\.dsh\\profiles\\desktop\\package.json`],
     env: { ...homeEnv(JANE), PATH: "C:\\Windows\\System32\\WindowsPowerShell\\v1.0" },
     confirmed: true,
-    respond: ({ command }) => (command === powershell ? { stdout: `"${JANE}\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe"\r\n` } : {}),
+    respond: ({ command }) => (command === powershell ? { stdout: `10\t1\t"${JANE}\\AppData\\Local\\Programs\\DeepSeek Harness\\DeepSeek Harness.exe"\r\n` } : {}),
     extra: { ask: async (question) => { asked.push(question); return ""; }, sleep: async () => {} },
   });
   Object.defineProperty(ctx, "interactive", { value: true });

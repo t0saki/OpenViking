@@ -39,7 +39,7 @@ export function printSummary(ctx, run) {
   const out = run.io.stdout;
   const bold = run.io.color ? "\u001b[1m" : "";
   const reset = run.io.color ? "\u001b[0m" : "";
-  // The Windows installer says once, in the summary, that it is a beta (build-spec §3).
+  // The Windows installer says once, in the summary, that it is a beta.
   const beta = ctx.platform.isWindows ? ` · ${t("Windows (Beta)", "Windows（Beta）")}` : "";
   ctx.heading(`${t("Done", "完成")}${beta}`);
   if (ctx.state.release?.version) ctx.info(`${t("Release:", "发布版本：")} ${ctx.state.release.version}`);
@@ -49,6 +49,15 @@ export function printSummary(ctx, run) {
     for (const line of nextStepLines(t, step, { bold, reset })) out.write(`${line}\n`);
   }
   out.write("\n");
+  // The launcher sets this only when it installed Node.js in this run. Running
+  // terminals and editors keep the PATH they started with, and the hooks of
+  // agents started from them would not find node.
+  if (ctx.platform.isWindows && ctx.platform.getEnv("OPENVIKING_NODE_SOURCE")) {
+    ctx.warn(t(
+      "Node.js was just installed: close and reopen your terminals and editors (such as VS Code) before restarting your agents, so they can find node.",
+      "刚安装了 Node.js：请先关闭并重新打开终端和编辑器（如 VS Code），再重启 Agent，它们才能找到 node。",
+    ));
+  }
   if (ctx.records.notDone.length) {
     ctx.warn(t("Not done:", "未完成："));
     for (const line of ctx.records.notDone) if (line) out.write(`      - ${line}\n`);

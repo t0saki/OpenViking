@@ -14,8 +14,8 @@ function viaMcpCall(example) {
 }
 
 // Qoder's tools by the shared hint they map to. Without Git Bash, Qoder on
-// Windows offers a PowerShell tool in place of Bash (host-qoder.md §2), and the
-// installer's matcher names it, so it gets the shell notice too.
+// Windows offers a PowerShell tool in place of Bash, and the installer's
+// matcher names it, so it gets the shell notice too.
 const toolHints = Object.fromEntries(
   Object.entries({
     read: "read", glob: "glob", grep: "grep", edit: "edit", write: "write", bash: "bash", powershell: "bash",

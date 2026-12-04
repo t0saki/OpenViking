@@ -17,7 +17,7 @@ import { dirname, isAbsolute, join, parse, resolve, sep } from "node:path";
 
 import { writeFileAtomicSync } from "./atomic-write.mjs";
 import { ovHome, userHome } from "./home.mjs";
-import { canonicalCwd, upperDriveLetter } from "./win-path.mjs";
+import { canonicalCwd, upperDriveLetter, windowsRealpath } from "./win-path.mjs";
 
 // The workspace config file names live here, and `workspace-config.mjs`
 // re-exports them: the walk below needs the filenames to recognise a directory
@@ -237,7 +237,7 @@ export function findWorkspaceRoot(cwd, env = process.env, { platform = process.p
   // the native realpath also settles the case (`c:\` vs `C:\`), which a string
   // comparison would otherwise trip over.
   const home = userHome(env, platform);
-  const real = platform === "win32" ? (p) => upperDriveLetter(realpathSync.native(p)) : realpathSync;
+  const real = platform === "win32" ? (p) => upperDriveLetter(windowsRealpath(p)) : realpathSync;
   let current;
   let stopAt;
   try {

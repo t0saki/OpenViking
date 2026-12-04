@@ -1,6 +1,6 @@
 /**
  * Install step for the OpenViking CLI (ov) from npm.
- * Behaviour to reproduce: installer-spec §8 cli; install.sh:3870-3928
+ * Behaviour to reproduce: install.sh:3870-3928
  * (choose_cli_prefix, install_cli), :4114-4120 (plan), :4125-4132
  * (warn_other_cli), :4275-4278 (next steps), :3053-3055 (uninstall).
  * Interface: ./index.mjs HostModule. The warning about another ov printed
@@ -116,7 +116,7 @@ export function ovPath(platform, prefix) {
   return platform.path.join(platform.npmBinDir(prefix), platform.isWindows ? "ov.cmd" : "ov");
 }
 
-/** Whether this machine has a published @openviking/cli build (no win32-arm64 one, installer-spec §14). */
+/** Whether this machine has a published @openviking/cli build (no win32-arm64 one). */
 export function cliSupported(platform, spec) {
   const archs = spec.archs?.[platform.os];
   return !archs || archs.includes(platform.arch);
