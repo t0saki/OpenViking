@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFile } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { chmod, mkdir, mkdtemp, readFile, readdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -19,6 +19,38 @@ function runWith(nodeArgs, ...args) {
       resolve({ code: error?.code || 0, stdout, stderr });
     });
   });
+}
+
+/**
+ * Make the registry write fail until the returned function is called. POSIX:
+ * a read-only plugins directory refuses the temporary file. Windows ignores
+ * a directory's read-only bit, so there another process holds installed.json
+ * open without FILE_SHARE_DELETE, as an editor or a scanner may, and the
+ * rename over it is refused.
+ */
+async function refuseRegistryWrites(plugins, registry) {
+  if (process.platform !== "win32") {
+    await chmod(plugins, 0o555);
+    return () => chmod(plugins, 0o755);
+  }
+  const shell = join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const script = "$f = [IO.File]::Open($env:OV_LOCK_TARGET, 'Open', 'Read', 'Read'); "
+    + "[Console]::Out.WriteLine('ready'); [Console]::Out.Flush(); [void][Console]::In.ReadLine(); $f.Close()";
+  const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== "psmodulepath"));
+  const child = spawn(shell, ["-NoProfile", "-NonInteractive", "-Command", script], {
+    env: { ...env, OV_LOCK_TARGET: registry }, stdio: ["pipe", "pipe", "pipe"], windowsHide: true,
+  });
+  const closed = new Promise((resolve) => child.on("close", resolve));
+  let out = "";
+  child.stdout.setEncoding("utf8");
+  child.stderr.setEncoding("utf8");
+  child.stderr.on("data", (chunk) => { out += chunk; });
+  await new Promise((resolve, reject) => {
+    child.stdout.on("data", (chunk) => { out += chunk; if (out.includes("ready")) resolve(); });
+    child.on("error", reject);
+    child.on("close", (code) => reject(new Error(`the holder of ${registry} exited ${code}: ${out}`)));
+  });
+  return async () => { child.stdin.end(); await closed; };
 }
 
 test("install preserves unrelated records and remove deletes only OpenViking", async () => {
@@ -95,9 +127,9 @@ test("a registry write failure restores the previous managed copy", async () => 
   });
   await writeFile(registry, originalRegistry);
 
-  await chmod(plugins, 0o555);
+  const release = await refuseRegistryWrites(plugins, registry);
   const result = await run("install", home, source);
-  await chmod(plugins, 0o755);
+  await release();
 
   assert.notEqual(result.code, 0);
   assert.equal(await readFile(join(installed, "marker"), "utf8"), "old");
