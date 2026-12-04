@@ -1,5 +1,5 @@
-# OpenViking context plugin installer for Windows (launcher). Served at
-# https://openviking.ai/install.ps1 and, on both documentation hosts, at
+# OpenViking context plugin installer for Windows (launcher). Served on both
+# documentation hosts, at
 # https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1 and
 # https://docs.openviking.net/dl/memory-plugin-shared/install.ps1.
 #
@@ -14,13 +14,13 @@
 #     it prints the same list and proceeds.
 #
 # Run it from PowerShell (Windows PowerShell 5.1 or PowerShell 7):
-#   irm https://openviking.ai/install.ps1 | iex
+#   irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1 | iex
 # With options:
-#   & ([scriptblock]::Create((irm https://openviking.ai/install.ps1))) --yes --url <server-url> --api-key <key>
+#   & ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --yes --url <server-url> --api-key <key>
 # From cmd, CI or another script, end with `exit $LASTEXITCODE` so the process
 # exit code is the installer's (-Command otherwise exits 0 or 1 by whether the
 # last statement succeeded):
-#   powershell -NoProfile -Command "irm https://openviking.ai/install.ps1 | iex; exit $LASTEXITCODE"
+#   powershell -NoProfile -Command "irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1 | iex; exit $LASTEXITCODE"
 # --help lists every option. A plain `irm | iex` run reads the same settings
 # from the environment: OPENVIKING_YES=1, OPENVIKING_HARNESS, OPENVIKING_URL,
 # OPENVIKING_API_KEY, OPENVIKING_LANG, OPENVIKING_INSTALL_NODE=1.

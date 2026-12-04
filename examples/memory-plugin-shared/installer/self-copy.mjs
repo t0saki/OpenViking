@@ -7,6 +7,7 @@
 import fs from "node:fs";
 
 import { isDoubleQuoteSafe, powershellArg } from "../lib/install/registrations.mjs";
+import { WINDOWS_LAUNCHER_URL } from "./catalog.mjs";
 import { ENGINE_MARKER, ENTRY, engineRoot, listEngineFiles, markerContent } from "./layout.mjs";
 import { anyIntegrationLeft } from "./steps/agent-integration.mjs";
 import { INSTALLER_VERSION } from "./version.mjs";
@@ -47,11 +48,11 @@ export function installCommand(platform, installSiteUrl) {
 
 /**
  * The command to run the install again with other flags, before anything is
- * installed: on Windows the launcher from the site.
+ * installed: on Windows the published launcher.
  */
 export function rerunCommand(platform, installSiteUrl) {
   if (!platform.isWindows) return installCommand(platform, installSiteUrl);
-  return `& ([scriptblock]::Create((irm ${installSiteUrl}/install.ps1)))`;
+  return `& ([scriptblock]::Create((irm ${WINDOWS_LAUNCHER_URL})))`;
 }
 
 /**

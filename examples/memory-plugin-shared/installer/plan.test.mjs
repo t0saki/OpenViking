@@ -67,7 +67,7 @@ test("Windows: the default-connection notice shows the PowerShell re-run command
   ctx.state.connection = { url: "http://127.0.0.1:1933", key: "", account: "", user: "", curUrl: "", curKey: "", curAccount: "", curUser: "" };
   ctx.state.rerunCommand = rerunCommand(ctx.platform, "https://openviking.ai");
   warnDefaultConnection(ctx, run);
-  assert.match(out.text(), /& \(\[scriptblock\]::Create\(\(irm https:\/\/openviking\.ai\/install\.ps1\)\)\) --yes --harness cursor,cli --url <server-url> --api-key <api-key>/u);
+  assert.match(out.text(), /& \(\[scriptblock\]::Create\(\(irm https:\/\/docs\.openviking\.ai\/dl\/memory-plugin-shared\/install\.ps1\)\)\) --yes --harness cursor,cli --url <server-url> --api-key <api-key>/u);
 });
 
 test("uninstall and re-run commands per OS", () => {
@@ -80,7 +80,7 @@ test("uninstall and re-run commands per OS", () => {
   const dollar = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\U", OPENVIKING_HOME: "D:\\a$b" } });
   assert.equal(installCommand(dollar, "https://openviking.ai"), "node 'D:\\a$b\\installer\\memory-plugin-shared\\installer\\install.mjs'");
   assert.equal(rerunCommand(linux, "https://openviking.ai"), installCommand(linux, "https://openviking.ai"));
-  assert.equal(rerunCommand(win, "https://openviking.ai"), "& ([scriptblock]::Create((irm https://openviking.ai/install.ps1)))");
+  assert.equal(rerunCommand(win, "https://openviking.ai"), "& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1)))");
 });
 
 test("summary: Done with Windows (Beta) once, blocks, Not done last, onboarding by download host", () => {

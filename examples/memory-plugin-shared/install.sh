@@ -4302,7 +4302,7 @@ case "$(uname -s)" in
   # downloaded or asked first.
   MINGW*|MSYS*|CYGWIN*)
     err "$(t 'This installer is for macOS and Linux. On Windows, run this in PowerShell:' '此安装器用于 macOS 和 Linux。在 Windows 上，请在 PowerShell 中运行：')"
-    err "  irm https://openviking.ai/install.ps1 | iex"
+    err "  irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1 | iex"
     exit 1
     ;;
 esac

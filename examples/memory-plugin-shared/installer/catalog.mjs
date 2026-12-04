@@ -21,6 +21,8 @@ export const ARCHIVE_MARKER = ".openviking-archive-source"; // install.sh:126
 export const UNSET = "__OPENVIKING_UNSET__"; // install.sh:180
 export const DEFAULT_DOWNLOAD_BASES = ["https://docs.openviking.net/dl", "https://docs.openviking.ai/dl"]; // install.sh:117
 export const DEFAULT_INSTALL_SITE = "https://openviking.ai"; // install.sh:121
+// Where the release process publishes the Windows launcher (build-plugin-downloads.sh).
+export const WINDOWS_LAUNCHER_URL = "https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1";
 export const DEFAULT_SERVER_URL = "http://127.0.0.1:1933";
 export const SERVICE_URLS = Object.freeze({ // install.sh:177-178
   volcengine: "https://api.vikingdb.cn-beijing.volces.com/openviking",
