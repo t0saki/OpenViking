@@ -183,7 +183,37 @@ test("restrictToUser grants the user's SID through System32 icacls on win32 and 
   assert.equal(failing.restrictToUser("C:\\x"), false);
 });
 
-test("writeFileAtomic keeps a symlinked file a link and keeps its mode", { skip: process.platform === "win32" }, () => {
+// Dotfile managers link ~/.claude/settings.json or ~/.codex/config.toml into
+// a repo, on Windows as on POSIX: the write goes to the target, the link stays.
+test("writeFileAtomic keeps a symlinked file a link", (t) => {
+  const dir = mkdtempSync(join(tmpdir(), "ov-platform-"));
+  try {
+    const p = createPlatform();
+    const real = join(dir, "dot", "config.toml");
+    mkdirSync(join(dir, "dot"));
+    writeFileSync(real, "old\n");
+    const link = join(dir, "config.toml");
+    try {
+      symlinkSync(real, link, "file");
+    } catch (error) {
+      if (process.platform === "win32" && error?.code === "EPERM") {
+        t.skip("file symlinks need Developer Mode or admin on Windows");
+        return;
+      }
+      throw error;
+    }
+    writeFileAtomic(p, link, "new\n");
+    assert.ok(lstatSync(link).isSymbolicLink());
+    assert.equal(readFileSync(real, "utf8"), "new\n");
+    assert.equal(readFileSync(link, "utf8"), "new\n");
+    assert.deepEqual(readdirSync(join(dir, "dot")), ["config.toml"]);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("writeFileAtomic keeps a symlinked file's mode",
+  { skip: process.platform === "win32" && "Windows keeps no POSIX mode bits (chmod only toggles read-only)" }, () => {
   const dir = mkdtempSync(join(tmpdir(), "ov-platform-"));
   try {
     const p = createPlatform();
@@ -194,10 +224,7 @@ test("writeFileAtomic keeps a symlinked file a link and keeps its mode", { skip:
     const link = join(dir, "config.toml");
     symlinkSync(real, link);
     writeFileAtomic(p, link, "new\n");
-    assert.ok(lstatSync(link).isSymbolicLink());
-    assert.equal(readFileSync(real, "utf8"), "new\n");
     assert.equal(statSync(real).mode & 0o777, 0o600);
-    assert.deepEqual(readdirSync(join(dir, "dot")), ["config.toml"]);
     // An explicit mode still wins.
     writeFileAtomic(p, real, "x\n", { mode: 0o640 });
     assert.equal(statSync(real).mode & 0o777, 0o640);

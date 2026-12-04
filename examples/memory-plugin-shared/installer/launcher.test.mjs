@@ -833,16 +833,20 @@ async function oldNodeExe(dir) {
     writeFileSync(file, "#!/bin/sh\necho v18.20.0\n", { mode: 0o755 });
     return;
   }
+  await buildExe(file, "public static class OldNode { public static int Main(string[] args) { System.Console.WriteLine(\"v18.20.0\"); return 0; } }");
+  const answer = await run(file, ["--version"]);
+  assert.equal(answer.stdout.trim(), "v18.20.0", answer.stdout + answer.stderr);
+}
+
+/** A console program at `file` compiled from C# `source` by Windows PowerShell 5.1's Add-Type. */
+async function buildExe(file, source) {
   const winps = SHELLS.find((s) => s.name === "powershell-5.1");
-  assert.ok(winps, "Windows PowerShell 5.1 builds the stand-in node.exe");
-  const source = "public static class OldNode { public static int Main(string[] args) { System.Console.WriteLine(\"v18.20.0\"); return 0; } }";
+  assert.ok(winps, "Windows PowerShell 5.1 builds the stand-in programs");
   // 5.1 with the module path it computes itself, not pwsh 7's.
   const env = Object.fromEntries(Object.entries(process.env).filter(([name]) => name.toLowerCase() !== "psmodulepath"));
   const built = await run(winps.file, commandArgs("$ErrorActionPreference = 'Stop'; Add-Type -TypeDefinition $env:OV_SOURCE -OutputAssembly $env:OV_OUT -OutputType ConsoleApplication"),
     { env: { ...env, OV_SOURCE: source, OV_OUT: file } });
   assert.equal(built.code, 0, built.stdout + built.stderr);
-  const answer = await run(file, ["--version"]);
-  assert.equal(answer.stdout.trim(), "v18.20.0", answer.stdout + answer.stderr);
 }
 
 for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
@@ -877,6 +881,23 @@ for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
 // Windows only: a Node.js install from a zip site, and a real install
 
 const WINDOWS_ONLY = IS_WINDOWS ? NO_SHELL : "Windows only";
+
+// winget as install.ps1 meets it: logs its argv (OV_WINGET_LOG), exits with
+// OV_WINGET_EXIT, and on success copies OV_WINGET_NODE to where the Node.js
+// MSI installs, %ProgramW6432%\nodejs\node.exe. C# 5, for 5.1's compiler.
+const FAKE_WINGET = `using System; using System.IO;
+public static class FakeWinget {
+  public static int Main(string[] args) {
+    File.AppendAllText(Environment.GetEnvironmentVariable("OV_WINGET_LOG"), String.Join("\\n", args) + "\\n");
+    int code = Int32.Parse(Environment.GetEnvironmentVariable("OV_WINGET_EXIT") ?? "0");
+    if (code != 0) return code;
+    string dir = Path.Combine(Environment.GetEnvironmentVariable("ProgramW6432"), "nodejs");
+    Directory.CreateDirectory(dir);
+    File.Copy(Environment.GetEnvironmentVariable("OV_WINGET_NODE"), Path.Combine(dir, "node.exe"), true);
+    return 0;
+  }
+}
+`;
 
 // A Node.js download site in nodejs.org's layout whose zip holds this very node.exe.
 function nodeSite({ corrupt = false } = {}) {
@@ -914,12 +935,43 @@ async function withUserPathRestored(shell, fn) {
   }
 }
 
+const USER_ENV_KEY = "registry::HKEY_CURRENT_USER\\Environment";
+const SEED_ENTRY = "%USERPROFILE%\\ov-seed-bin";
+
+/**
+ * The user PATH as HKCU stores it (unexpanded) and its value kind, read
+ * through a UTF-8 file: a redirected PowerShell writes stdout in the OEM code
+ * page, which would lose the CJK of the sandbox profile.
+ */
+async function readUserPath(shell, dir) {
+  const out = path.join(dir, "user-path.json");
+  const script = `$k = Get-Item -LiteralPath '${USER_ENV_KEY}'; `
+    + "$v = [string]$k.GetValue('Path', '', 'DoNotExpandEnvironmentNames'); $kind = [string]$k.GetValueKind('Path'); "
+    + "[IO.File]::WriteAllText($env:OV_OUT, (ConvertTo-Json -InputObject @{ value = $v; kind = $kind } -Compress), (New-Object Text.UTF8Encoding($false)))";
+  const result = await run(shell.file, commandArgs(script), { env: { ...process.env, OV_OUT: out } });
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+  const read = JSON.parse(readFileSync(out, "utf8").replace(/^\uFEFF/u, ""));
+  rmSync(out);
+  return { entries: read.value.split(";").filter(Boolean), kind: read.kind };
+}
+
+/** Put an entry naming a variable in front of the user PATH, kept unexpanded (REG_EXPAND_SZ). */
+async function seedUserPath(shell) {
+  const script = `$k = '${USER_ENV_KEY}'; $v = [string]((Get-Item -LiteralPath $k).GetValue('Path', '', 'DoNotExpandEnvironmentNames')); `
+    + "Set-ItemProperty -Type ExpandString -LiteralPath $k -Name Path -Value ($env:OV_SEED + ';' + $v)";
+  const result = await run(shell.file, commandArgs(script), { env: { ...process.env, OV_SEED: SEED_ENTRY } });
+  assert.equal(result.code, 0, result.stdout + result.stderr);
+}
+
+const sameDir = (a, b) => a.replace(/[\\/]+$/u, "").toLowerCase() === b.replace(/[\\/]+$/u, "").toLowerCase();
+
 for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
   test(`${shell.name}: with --install-node it installs Node.js from the zip site and runs the engine with it`, { skip: WINDOWS_ONLY }, async () => {
     const box = sandbox({ withNode: false });
     const site = nodeSite();
     try {
       await withUserPathRestored(shell, () => withServer({ ...site.routes, "/dl/memory-plugin-shared/installer.zip": stubZip() }, async (base) => {
+        await seedUserPath(shell);
         const env = envWith(box.env, {
           OPENVIKING_DOWNLOAD_BASE: `${base}/dl`, OPENVIKING_NODE_DIST: `${base}/node`, OPENVIKING_NODE_SOURCE: "zip", STUB_EXIT: "0",
         });
@@ -933,11 +985,70 @@ for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
         assert.deepEqual(JSON.parse(stub.json), ["--yes", "--install-node", "--lang", "en"]);
         assert.match(result.stdout, /v98\.1\.0/u);
 
-        // The next run finds it there, PATH or not.
+        // Every bare `node` a registration names resolves through this entry in
+        // windows and agents started later: first in the user PATH, which stays
+        // REG_EXPAND_SZ with the entries naming variables left unexpanded.
+        const userPath = await readUserPath(shell, box.root);
+        assert.equal(userPath.kind, "ExpandString");
+        assert.ok(sameDir(userPath.entries[0], path.dirname(installed)), userPath.entries.join(";"));
+        assert.equal(userPath.entries[1], SEED_ENTRY, userPath.entries.join(";"));
+
+        // The next run finds it there, PATH or not, and leaves the user PATH alone.
         rmSync(box.out);
         const again = await run(shell.file, fileArgs(shell, ["--yes"]), { env: envWith(env, { OPENVIKING_NODE_DIST: "http://127.0.0.1:1/node" }) });
         assert.equal(again.code, 0, again.stdout + again.stderr);
         assert.equal(readStub(box).env.OPENVIKING_NODE_SOURCE, null);
+        assert.deepEqual((await readUserPath(shell, box.root)).entries, userPath.entries);
+      }));
+    } finally {
+      box.cleanup();
+    }
+  });
+
+  // An elevated session (the default for this choice; the runner is one)
+  // installs Node.js with winget. A stand-in winget.exe first on PATH logs its
+  // argv and puts node.exe where the MSI would, under a ProgramW6432 of our own.
+  test(`${shell.name}: an elevated --install-node uses winget, and the zip when winget fails`, { skip: WINDOWS_ONLY }, async () => {
+    const box = sandbox({ withNode: false });
+    const site = nodeSite();
+    const programFiles = path.join(box.root, "Program Files");
+    const wingetLog = path.join(box.root, "winget.log");
+    try {
+      await buildExe(path.join(box.bin, "winget.exe"), FAKE_WINGET);
+      const elevated = await run(shell.file, commandArgs(
+        "([Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)"));
+      const isElevated = elevated.stdout.trim() === "True";
+      await withUserPathRestored(shell, () => withServer({ ...site.routes, "/dl/memory-plugin-shared/installer.zip": stubZip() }, async (base) => {
+        const env = envWith(box.env, {
+          OPENVIKING_DOWNLOAD_BASE: `${base}/dl`, OPENVIKING_NODE_DIST: `${base}/node`, STUB_EXIT: "0",
+          // Not elevated (a developer's machine): ask for winget by name.
+          OPENVIKING_NODE_SOURCE: isElevated ? undefined : "winget",
+          ProgramW6432: programFiles, OV_WINGET_LOG: wingetLog, OV_WINGET_NODE: process.execPath, OV_WINGET_EXIT: "0",
+        });
+        const result = await run(shell.file, fileArgs(shell, ["--yes", "--install-node", "--lang", "en"]), { env });
+        assert.equal(result.code, 0, result.stdout + result.stderr);
+        assert.deepEqual(readFileSync(wingetLog, "utf8").split(/\r?\n/u).filter(Boolean),
+          ["install", "--id", "OpenJS.NodeJS.LTS", "--exact", "--source", "winget", "--silent", "--accept-source-agreements", "--accept-package-agreements"]);
+        const wingetNode = path.join(programFiles, "nodejs", "node.exe");
+        const stub = readStub(box);
+        assert.equal(stub.execPath.toLowerCase(), wingetNode.toLowerCase());
+        assert.equal(stub.env.OPENVIKING_NODE_SOURCE, "winget");
+        // The MSI puts npm's global bin in the user PATH, which this session
+        // does not see: the installer looks for `ov` there.
+        const entries = stub.env.PATH.split(";").filter(Boolean);
+        assert.ok(entries.some((entry) => sameDir(entry, path.join(box.home, "AppData", "Roaming", "npm"))), entries.join(";"));
+        assert.ok(!existsSync(path.join(box.home, "AppData", "Local", "OpenViking", "node")), "no zip install beside winget's");
+
+        // winget exits non-zero: a warning, then the zip.
+        rmSync(box.out);
+        rmSync(path.join(programFiles, "nodejs"), { recursive: true, force: true });
+        const fallback = await run(shell.file, fileArgs(shell, ["--yes", "--install-node", "--lang", "en"]), { env: envWith(env, { OV_WINGET_EXIT: "1" }) });
+        assert.equal(fallback.code, 0, fallback.stdout + fallback.stderr);
+        assert.match(fallback.stdout, /winget did not finish \(exit code 1\); installing Node\.js from the nodejs\.org zip instead/u);
+        const zipNode = path.join(box.home, "AppData", "Local", "OpenViking", "node", "node.exe");
+        const zipStub = readStub(box);
+        assert.equal(zipStub.execPath.toLowerCase(), zipNode.toLowerCase());
+        assert.equal(zipStub.env.OPENVIKING_NODE_SOURCE, "zip");
       }));
     } finally {
       box.cleanup();
