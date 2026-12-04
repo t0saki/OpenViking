@@ -537,7 +537,7 @@ Session prefixes: `cc-` Claude Code, `cx-` Codex and TraeCode CLI, `cu-` Cursor,
 
 ### Unified installer
 
-`examples/memory-plugin-shared/install.sh` installs every shared-flow host: Claude Code, Codex, TraeCode CLI 2.0, Cursor, TRAE, TRAE CN, ZCode, Kimi Code, CodeBuddy Code, Qoder CLI, GitHub Copilot, Antigravity, OpenCode, pi, and DSH. It can also install the ov CLI. OpenClaw and Hermes have their own channels. Things worth knowing:
+The installer (`examples/memory-plugin-shared/install.sh` on macOS and Linux, `install.ps1` on Windows) installs every shared-flow host: Claude Code, Codex, TraeCode CLI 2.0, Cursor, TRAE, TRAE CN, ZCode, Kimi Code, CodeBuddy Code, Qoder CLI, GitHub Copilot, Antigravity, OpenCode, pi, and DSH. It can also install the ov CLI. OpenClaw and Hermes have their own channels. Things worth knowing:
 
 - Without `--harness`, it shows a multi-select menu. The setup helpers bundled with each plugin pass `--harness` for you. When piped from `curl`, it reads answers from `/dev/tty`.
 - It downloads from the documentation site, or uses the local checkout when run from one.
@@ -545,6 +545,21 @@ Session prefixes: `cc-` Claude Code, `cx-` Codex and TraeCode CLI, `cu-` Cursor,
 - The credential step writes `~/.openviking/ovcli.conf` for a local server, OpenViking Service, or a custom URL. Existing values are shown, with the API key masked, before you choose to keep or change them.
 - `--uninstall` covers Cursor, TRAE, TRAE CN, ZCode, Kimi Code, CodeBuddy Code, Qoder CLI, GitHub Copilot, and Antigravity. Remove the others through the host's own plugin manager; the installer prints the command at the end.
 - Node.js 18 or later is required.
+
+On Windows (Beta), run it in PowerShell:
+
+```powershell
+irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1 | iex
+# With options:
+& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --yes --harness claude,codex --url <server-url> --api-key <api-key>
+```
+
+It takes the same options and sets up the same agents as on macOS and Linux. It works in the PowerShell that ships with Windows and needs no WSL, Git for Windows, or administrator rights. A few things differ:
+
+- `~` on these pages means `%USERPROFILE%`, so the connection is saved in `%USERPROFILE%\.openviking\ovcli.conf`.
+- It needs Node.js 22 or later. When Node.js is missing or older, it offers to install the current LTS for your user, under `%LOCALAPPDATA%\OpenViking\node`; with `--yes`, or without a terminal, it does so only when you add `--install-node`. After it installs Node.js, close and reopen your terminals and editors before you restart your agents, so they can find `node`.
+- The plain `irm ... | iex` form takes no options. Set them as environment variables first instead: `OPENVIKING_YES=1`, `OPENVIKING_HARNESS`, `OPENVIKING_URL`, `OPENVIKING_API_KEY`, `OPENVIKING_LANG`, `OPENVIKING_INSTALL_NODE=1`.
+- If an agent is open and holds its plugin files, the installer says so; quit that agent and run the installer again.
 
 <a id="_3-1-3-credential-systems"></a>
 
