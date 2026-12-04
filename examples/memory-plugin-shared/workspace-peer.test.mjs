@@ -17,7 +17,8 @@ import { resolveWorkspaceIdentity } from "../agent-hook-plugin/lib/workspace-ide
 import { homeEnv } from "./test-home.mjs";
 
 async function repo({ remote = "git@github.com:volcengine/OpenViking.git", git = true, marked = false } = {}) {
-  const root = realpathSync(await mkdtemp(join(tmpdir(), "ov-peer-")));
+  // Native: the long form of an 8.3 temp dir on Windows, as the identity sees it.
+  const root = realpathSync.native(await mkdtemp(join(tmpdir(), "ov-peer-")));
   if (git) {
     await mkdir(join(root, ".git"), { recursive: true });
     await writeFile(
@@ -104,7 +105,7 @@ test("marking a plain directory makes it a workspace, but naming its peer is a s
   // workspace root's name.
   assert.equal(resolve(deep, marked.env, { peerId: "my-project" }).peerId, "my-project");
   const named = resolve(deep, marked.env, { peerSource: "{dir}" });
-  assert.equal(named.peerId, marked.root.split("/").pop(), "{dir} is the marked root, not the subdirectory");
+  assert.equal(named.peerId, marked.root.split(/[\\/]/u).pop(), "{dir} is the marked root, not the subdirectory");
   assert.equal(resolve(marked.root, marked.env, { peerSource: "{dir}" }).peerId, named.peerId);
 });
 

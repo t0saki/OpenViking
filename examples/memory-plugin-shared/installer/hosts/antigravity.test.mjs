@@ -91,7 +91,9 @@ function readTree(dir) {
   return out;
 }
 
-test("POSIX install writes exactly what install.sh's inline Node writes", async (t) => {
+// install.sh's heredoc writes the POSIX plugin; on Windows the engine writes the
+// win32 one, which the win32 tests below and the registration goldens pin.
+test("POSIX install writes exactly what install.sh's inline Node writes", { skip: process.platform === "win32" && "install.sh output is POSIX-only" }, async (t) => {
   const engine = setup(t);
   engine.ctx.confirm();
   assert.deepEqual(await engine.host.install(engine.ctx, engine.sel), { status: "done" });
@@ -288,7 +290,8 @@ for (const home of WIN_HOMES) {
       assert.match(reg.command, /^node \.\/scripts\/(hook|uri-guard)\.mjs [a-z-]*\s?antigravity$/u);
       assert.equal(reg.cwd, pluginDir);
     }
-    const url = pathToFileURL(`${root.replaceAll("\\", "/").replace(/^C:/u, "/C:")}/scripts/hook.mjs`).href;
+    // A Windows path's file URL on any OS (a POSIX-looking /C:/... resolves against the drive on Windows).
+    const url = pathToFileURL(`${root}\\scripts\\hook.mjs`, { windows: true }).href;
     assert.ok(rendered.launchers["scripts/hook.mjs"].includes(`await import(${JSON.stringify(url)});`), rendered.launchers["scripts/hook.mjs"]);
     assert.ok(rendered.launchers["scripts/uri-guard.mjs"].includes("/scripts/uri-guard.mjs\");"));
     const forward = home.replaceAll("\\", "/");

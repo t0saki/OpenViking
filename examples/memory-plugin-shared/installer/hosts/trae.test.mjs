@@ -13,6 +13,11 @@ import { createPlatform, memoryProbe } from "../platform.mjs";
 import { deps } from "./cursor.mjs";
 import trae, { legacyMcpPath } from "./trae.mjs";
 
+// Skipped on Windows: this drives the POSIX branch (os "linux") over the real
+// file system, whose paths are Windows paths there. Linux runs it; the win32
+// tests in this file cover the Windows branch.
+const POSIX_ON_DISK = { skip: process.platform === "win32" && "the POSIX branch over a Windows file system" };
+
 const EXAMPLES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const WIN_HOME = "C:\\Users\\Jane O'Doe 张三";
 
@@ -97,7 +102,7 @@ test("win32: plan and detection of the installed apps", () => {
   assert.match(step.uninstall, / --uninstall --yes --harness trae-cn$/u);
 });
 
-test("install, validate and uninstall TRAE and TRAE CN side by side", async (t) => {
+test("install, validate and uninstall TRAE and TRAE CN side by side", POSIX_ON_DISK, async (t) => {
   const lines = [];
   const { home, ctx } = realSetup(t, "trae", lines);
   const sels = ["trae", "trae-cn"].map((id) => selection(ctx.platform, id));

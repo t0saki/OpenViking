@@ -14,6 +14,11 @@ import * as hostJsonConfig from "../../lib/install/host-json-config.mjs";
 import copilot, { otherOpenVikingHookFiles } from "./copilot.mjs";
 import { deps } from "./cursor.mjs";
 
+// Skipped on Windows: this drives the POSIX branch (os "linux") over the real
+// file system, whose paths are Windows paths there. Linux runs it; the win32
+// tests in this file cover the Windows branch.
+const POSIX_ON_DISK = { skip: process.platform === "win32" && "the POSIX branch over a Windows file system" };
+
 const EXAMPLES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const TEMPLATES = path.join(EXAMPLES, "agent-hook-plugin");
 const WIN_HOME = "C:\\Users\\Jane O'Doe 张三";
@@ -88,7 +93,7 @@ test("win32: detected by its home, never by a copilot on PATH", () => {
   assert.equal(step.next, "start a new Copilot session");
 });
 
-test("install under COPILOT_HOME, warn about another OpenViking hook file, uninstall removes our file", async (t) => {
+test("install under COPILOT_HOME, warn about another OpenViking hook file, uninstall removes our file", POSIX_ON_DISK, async (t) => {
   const lines = [];
   const base = fs.mkdtempSync(path.join(tmpdir(), "ov-copilot-home-"));
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));

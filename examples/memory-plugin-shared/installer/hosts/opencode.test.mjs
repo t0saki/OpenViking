@@ -25,6 +25,11 @@ import {
   uninstallCommand,
 } from "./opencode.mjs";
 
+// Skipped on Windows: the fake CLIs here are #! scripts on a ":"-separated PATH,
+// which Windows cannot start. Linux runs these; the win32 tests in this file
+// drive the same step down its Windows branch.
+const POSIX_FAKE_CLIS = { skip: process.platform === "win32" && "fake CLIs are #! scripts Windows cannot start" };
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const JSONC_EDIT = path.resolve(HERE, "..", "..", "lib", "install", "jsonc-edit.mjs");
 const SPEC = harness("opencode");
@@ -83,7 +88,7 @@ function setup(t, { withCli = true, sourceMode = "archive", platformOs } = {}) {
   return { home, ctx, sel, host, out, pluginSource, synced };
 }
 
-test("archive install copies the plugin without dependencies, writes the wrapper and the MCP fallback", async (t) => {
+test("archive install copies the plugin without dependencies, writes the wrapper and the MCP fallback", POSIX_FAKE_CLIS, async (t) => {
   const { ctx, sel, host, home, synced } = setup(t);
   await assert.rejects(host.install(ctx, sel), WriteBeforeConfirmError);
   assert.equal(existsSync(path.join(home, ".config")), false, "nothing written before confirm");
@@ -108,7 +113,7 @@ test("archive install copies the plugin without dependencies, writes the wrapper
   assert.deepEqual(readdirSync(configDir).filter((name) => name.startsWith(".")), []);
 });
 
-test("the config edit is the one jsonc-edit.mjs's own CLI makes (install.sh:3541)", async (t) => {
+test("the config edit is the one jsonc-edit.mjs's own CLI makes (install.sh:3541)", POSIX_FAKE_CLIS, async (t) => {
   const { ctx, sel, host, home } = setup(t);
   ctx.confirm();
   const configDir = path.join(home, ".config", "opencode");
@@ -123,7 +128,7 @@ test("the config edit is the one jsonc-edit.mjs's own CLI makes (install.sh:3541
   assert.equal(readFileSync(path.join(configDir, "opencode.jsonc"), "utf8"), readFileSync(expected, "utf8"));
 });
 
-test("dev mode links the checkout instead of copying it", async (t) => {
+test("dev mode links the checkout instead of copying it", POSIX_FAKE_CLIS, async (t) => {
   const { ctx, sel, host, pluginSource } = setup(t, { sourceMode: "dev" });
   ctx.confirm();
   assert.deepEqual(await host.install(ctx, sel), { status: "done" });

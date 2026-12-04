@@ -10,6 +10,11 @@ import dsh, {
 } from "./dsh.mjs";
 import { WIN_HOME, linuxCtx, readCliLog, selection, win32Ctx } from "./support.test.mjs";
 
+// Skipped on Windows: the fake CLIs here are #! scripts on a ":"-separated PATH,
+// which Windows cannot start. Linux runs these; the win32 tests in this file
+// drive the same step down its Windows branch.
+const POSIX_FAKE_CLIS = { skip: process.platform === "win32" && "fake CLIs are #! scripts Windows cannot start" };
+
 const PKG = "@openviking/dsh-memory-plugin";
 const DESKTOP_CMD = `${WIN_HOME}\\AppData\\Local\\Programs\\DeepSeek Harness\\resources\\runtime\\cli\\bin\\dsh.cmd`;
 const NPM_CMD = `${WIN_HOME}\\AppData\\Roaming\\npm\\dsh.cmd`;
@@ -78,7 +83,7 @@ test("profile: --dsh-profile, else the dsh session's, else web", (t) => {
   assert.equal(dshProfile(linuxCtx(t, { env: { DSH_SHELL: "", DSH_PROFILE: "dev" } }).ctx), "web");
 });
 
-test("npm dsh: plugin add into the profile, validate, next steps (install.sh:1448-1465)", async (t) => {
+test("npm dsh: plugin add into the profile, validate, next steps (install.sh:1448-1465)", POSIX_FAKE_CLIS, async (t) => {
   const responses = [
     { prefix: ["plugin", "--profile", "web", "ls"], stdout: `${PKG} 1.0.1\n` },
     { prefix: ["--profile", "web", "--dump-config"], stdout: "openviking-memory-runtime: {}\n" },

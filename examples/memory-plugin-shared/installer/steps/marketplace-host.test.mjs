@@ -10,6 +10,11 @@ import {
   renderMarketplaceHooks, uninstallCommand, uninstallMarketplaceHost, validateMarketplaceHost,
 } from "./marketplace-host.mjs";
 
+// Skipped on Windows: the fake CLIs here are #! scripts on a ":"-separated PATH,
+// which Windows cannot start. Linux runs these; the win32 tests in this file
+// drive the same step down its Windows branch.
+const POSIX_FAKE_CLIS = { skip: process.platform === "win32" && "fake CLIs are #! scripts Windows cannot start" };
+
 const template = (host) => readFileSync(path.join(EXAMPLES, "agent-hook-plugin", "hosts", host, "hooks.json"), "utf8");
 const win = createPlatform({ os: "win32", env: { USERPROFILE: WIN_HOME } });
 const linux = createPlatform({ os: "linux", env: { HOME: "/home/Jane O'Doe 张三" } });
@@ -95,7 +100,7 @@ test("marketplace manifest matches install.sh's", () => {
   });
 });
 
-test("Qoder on this OS: stage, remove → add → install per CLI, validate, uninstall (install.sh:3388-3470)", async (t) => {
+test("Qoder on this OS: stage, remove → add → install per CLI, validate, uninstall (install.sh:3388-3470)", POSIX_FAKE_CLIS, async (t) => {
   const responses = [
     { prefix: ["plugins", "list"], stdout: "openviking-memory@openviking 1.0.1\n" },
     { prefix: ["plugins"] },

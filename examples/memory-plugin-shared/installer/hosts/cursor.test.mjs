@@ -129,17 +129,21 @@ test("install, validate, re-install and uninstall Cursor on this OS", async (t) 
   assert.deepEqual(await cursor.install(ctx, sel), { status: "done" });
   const hooks = JSON.parse(fs.readFileSync(hooksPath, "utf8"));
   assert.equal(hooks.hooks.stop[0].command, "echo mine");
-  assert.match(JSON.stringify(hooks), /OPENVIKING_INTEGRATION_ID=.*scripts\/hook\.mjs.* sessionStart cursor # openviking-memory/u);
+  // POSIX: install.sh's env-prefixed sh literal. Windows: the PowerShell literal
+  // with the identity read from the plugin manifest instead.
+  assert.match(JSON.stringify(hooks), ctx.platform.isWindows
+    ? /agent-integrations\/cursor\/scripts\/hook\.mjs\\" sessionStart cursor"/u
+    : /OPENVIKING_INTEGRATION_ID=.*scripts\/hook\.mjs.* sessionStart cursor # openviking-memory/u);
   const mcp = JSON.parse(fs.readFileSync(mcpPath, "utf8"));
   assert.ok(mcp.mcpServers.other);
-  assert.match(mcp.mcpServers.openviking.args[0], /agent-integrations\/cursor\/servers\/mcp-proxy\.mjs$/u);
+  assert.match(mcp.mcpServers.openviking.args[0], /agent-integrations[\\/]cursor[\\/]servers[\\/]mcp-proxy\.mjs$/u);
   assert.ok(fs.existsSync(path.join(home, ".cursor", "rules", "openviking-memory.mdc")));
   for (const skill of HOST_SKILLS) {
     assert.ok(fs.existsSync(path.join(home, ".cursor", "skills", skill, "SKILL.md")), skill);
     assert.ok(fs.existsSync(path.join(home, ".openviking", "cursor-skill-ownership", `${skill}.json`)), skill);
   }
   assert.ok(lines.some((line) => line.includes(`Cursor hooks installed: ${hooksPath}`)));
-  assert.ok(lines.some((line) => line.includes("Cursor Rule and Skill installed under ~/.cursor.")));
+  assert.ok(lines.some((line) => /Cursor Rule and Skill installed under ~[\\/]\.cursor\./u.test(line)), lines.join("\n"));
 
   const result = await cursor.validate(ctx, sel);
   assert.deepEqual(result, { level: "ok", agentFatal: false, problems: [] });
@@ -216,7 +220,8 @@ test("older Claude OpenViking plugin ids are reported, CLAUDE_CONFIG_DIR honoure
   assert.equal(cursorLegacyClaudePlugins(other.ctx), "OpenViking@old");
 });
 
-test("next steps: install.sh's block, en and zh, OPENVIKING_INSTALL_SITE honoured", (t) => {
+// install.sh's POSIX text; the win32 next steps are pinned by the win32 tests below.
+test("next steps: install.sh's block, en and zh, OPENVIKING_INSTALL_SITE honoured", { skip: process.platform === "win32" && "install.sh's next steps are POSIX-only" }, (t) => {
   const { ctx, sel } = realSetup(t, "cursor", { env: { OPENVIKING_INSTALL_SITE: "https://example.test/" } });
   assert.deepEqual(cursor.nextSteps(ctx, sel), {
     harness: "cursor",

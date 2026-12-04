@@ -10,7 +10,12 @@ import { marketplaceRegistrations, renderMarketplaceHooks } from "../steps/marke
 import qoder, { qoderClis, qoderExecAllowed } from "./qoder.mjs";
 import { EXAMPLES, WIN_HOME, fakeSpawn, linuxCtx, readCliLog, selection, win32Ctx } from "./support.test.mjs";
 
-test("every Qoder build on PATH is served; qodercli is named when none is (install.sh:582-587)", (t) => {
+// Skipped on Windows: the fake CLIs here are #! scripts on a ":"-separated PATH,
+// which Windows cannot start. Linux runs these; the win32 tests in this file
+// drive the same step down its Windows branch.
+const POSIX_FAKE_CLIS = { skip: process.platform === "win32" && "fake CLIs are #! scripts Windows cannot start" };
+
+test("every Qoder build on PATH is served; qodercli is named when none is (install.sh:582-587)", POSIX_FAKE_CLIS, (t) => {
   const none = linuxCtx(t);
   assert.deepEqual(qoderClis(none.ctx), ["qodercli"]);
   const both = linuxCtx(t, { clis: { qodercli: [], qoderclicn: [] }, env: { QODER_CONFIG_DIR: "", QODERCN_CONFIG_DIR: "" } });

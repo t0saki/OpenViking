@@ -29,7 +29,8 @@ function runSh({ home, file, url, apiKey, account, user, env = {}, lang = "en" }
   const result = spawnSync(process.execPath, ["-", file], {
     input: shMergeProgram(),
     encoding: "utf8",
-    env: { PATH: process.env.PATH, HOME: home, OVCLI_URL: url, OVCLI_API_KEY: apiKey, OVCLI_ACCOUNT: account, OVCLI_USER: user, OVCLI_LANG: lang, ...env },
+    // USERPROFILE: os.homedir() on Windows, which this program reads.
+    env: { PATH: process.env.PATH, HOME: home, USERPROFILE: home, OVCLI_URL: url, OVCLI_API_KEY: apiKey, OVCLI_ACCOUNT: account, OVCLI_USER: user, OVCLI_LANG: lang, ...env },
   });
   return { status: result.status, stderr: result.stderr.trim(), text: existsSync(file) ? readFileSync(file, "utf8") : null };
 }

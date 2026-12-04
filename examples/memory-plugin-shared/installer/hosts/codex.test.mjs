@@ -9,6 +9,11 @@ import codex, {
 import { commandForUser } from "./claude.mjs";
 import { WIN_HOME, linuxCtx, readCliLog, selection, win32Ctx } from "./support.test.mjs";
 
+// Skipped on Windows: the fake CLIs here are #! scripts on a ":"-separated PATH,
+// which Windows cannot start. Linux runs these; the win32 tests in this file
+// drive the same step down its Windows branch.
+const POSIX_FAKE_CLIS = { skip: process.platform === "win32" && "fake CLIs are #! scripts Windows cannot start" };
+
 const ID = "openviking-memory@openviking";
 const GIT_URL = "https://docs.openviking.ai/dl/plugins/memory-plugins.git";
 
@@ -37,7 +42,7 @@ test("labels follow install.sh", (t) => {
   assert.equal(codexBinLabel(ctx, "codex-internal"), "codex-internal (Codex-format)");
 });
 
-test("native codex: git marketplace, \"different source\" retry, plugin add + enable, config.toml", async (t) => {
+test("native codex: git marketplace, \"different source\" retry, plugin add + enable, config.toml", POSIX_FAKE_CLIS, async (t) => {
   const responses = [
     { prefix: ["plugin", "marketplace", "list", "--json"], stdout: "[]" },
     { prefix: ["plugin", "marketplace", "add"], exit: 1, stderr: "marketplace 'openviking' is already added from a different source", once: true },
@@ -61,7 +66,7 @@ test("native codex: git marketplace, \"different source\" retry, plugin add + en
   assert.match(codex.nextSteps(ctx, sel).updates, /^automatic; Codex upgrades/u);
 });
 
-test("TraeCode CLI: a working plugin removes the deprecated TRAE CLI hooks and MCP table", async (t) => {
+test("TraeCode CLI: a working plugin removes the deprecated TRAE CLI hooks and MCP table", POSIX_FAKE_CLIS, async (t) => {
   const responses = [{ prefix: ["plugin", "marketplace", "list"], stdout: "" }, { prefix: ["plugin"] }];
   const { ctx, home } = linuxCtx(t, { clis: { "trae-cli": responses }, env: { TRAE_HOME: "", TRAECLI_HOME: "" } });
   const hooks = path.join(home, ".trae", "cli", "hooks.json");
@@ -322,7 +327,7 @@ test("win32 over a Helper install: legacy marketplace removed, Helper hooks plan
   assert.equal(ensureCodexConfigText(toml, ID), toml, "a re-run changes nothing");
 });
 
-test("POSIX never touches ~/.codex/hooks.json (install.sh has no such step)", async (t) => {
+test("POSIX never touches ~/.codex/hooks.json (install.sh has no such step)", POSIX_FAKE_CLIS, async (t) => {
   const responses = [{ prefix: ["plugin", "marketplace", "list", "--json"], stdout: "[]" }, { prefix: ["plugin"] }];
   const { ctx, home } = linuxCtx(t, { clis: { codex: responses }, env: { CODEX_HOME: "", CODEX_CONFIG_FILE: "" } });
   const hooks = path.join(home, ".codex", "hooks.json");
@@ -336,7 +341,7 @@ test("POSIX never touches ~/.codex/hooks.json (install.sh has no such step)", as
   assert.equal(readFileSync(hooks, "utf8"), text);
 });
 
-test("a failed \"different source\" retry shows Codex's error (install.sh:2678-2679)", async (t) => {
+test("a failed \"different source\" retry shows Codex's error (install.sh:2678-2679)", POSIX_FAKE_CLIS, async (t) => {
   const responses = [
     { prefix: ["plugin", "marketplace", "list", "--json"], stdout: "[]" },
     { prefix: ["plugin", "marketplace", "add"], exit: 1, stderr: "marketplace 'openviking' is already added from a different source" },

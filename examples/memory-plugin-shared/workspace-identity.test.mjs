@@ -16,8 +16,10 @@ import {
 import { deriveWorkspacePeerId } from "../agent-hook-plugin/lib/workspace-peer.mjs";
 import { homeEnv } from "./test-home.mjs";
 
+// The native realpath: on Windows the temp dir may be an 8.3 name
+// (C:\Users\RUNNER~1), which the identity expands like any cwd.
 async function tempRoot(name) {
-  return realpathSync(await mkdtemp(join(tmpdir(), `ov-${name}-`)));
+  return realpathSync.native(await mkdtemp(join(tmpdir(), `ov-${name}-`)));
 }
 
 async function makeRepo(root, { remote = "", name = ".git" } = {}) {

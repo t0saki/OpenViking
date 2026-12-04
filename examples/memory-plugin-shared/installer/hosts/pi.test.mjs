@@ -11,6 +11,11 @@ import { resolveHarnessPaths } from "../detect.mjs";
 import { createPlatform, memoryProbe } from "../platform.mjs";
 import { createPiHost, listsExtensionPackage, piRemoveHint, versionAtLeast } from "./pi.mjs";
 
+// Skipped on Windows: the fake CLIs here are #! scripts on a ":"-separated PATH,
+// which Windows cannot start. Linux runs these; the win32 tests in this file
+// drive the same step down its Windows branch.
+const POSIX_FAKE_CLIS = { skip: process.platform === "win32" && "fake CLIs are #! scripts Windows cannot start" };
+
 const SPEC = harness("pi");
 
 function fakeCli(binDir, name, body) {
@@ -67,7 +72,7 @@ function setup(t, { npmExit = 0, withPi = true, withNpm = true, nodeVersion = "2
   return { home, ctx, sel, host, out, calls };
 }
 
-test("install copies the extension, runs npm ci in the staged copy, swaps it in and drops a stale package entry", async (t) => {
+test("install copies the extension, runs npm ci in the staged copy, swaps it in and drops a stale package entry", POSIX_FAKE_CLIS, async (t) => {
   const { ctx, sel, host, home, calls } = setup(t);
   await assert.rejects(host.install(ctx, sel), WriteBeforeConfirmError);
   assert.equal(existsSync(path.join(home, ".pi")), false);
@@ -85,7 +90,7 @@ test("install copies the extension, runs npm ci in the staged copy, swaps it in 
   assert.deepEqual(await host.validate(ctx, sel), { level: "ok", agentFatal: false, problems: [] });
 });
 
-test("a failed npm ci keeps the existing extension and is fatal", async (t) => {
+test("a failed npm ci keeps the existing extension and is fatal", POSIX_FAKE_CLIS, async (t) => {
   const { ctx, sel, host, home } = setup(t, { npmExit: 1 });
   ctx.confirm();
   const dest = path.join(home, ".pi", "agent", "extensions", "openviking");
@@ -96,7 +101,7 @@ test("a failed npm ci keeps the existing extension and is fatal", async (t) => {
   assert.deepEqual(readdirSync(path.join(home, ".pi", "agent")), ["extensions"]);
 });
 
-test("missing pi is not done; missing npm or an old Node is fatal, as in install.sh", async (t) => {
+test("missing pi is not done; missing npm or an old Node is fatal, as in install.sh", POSIX_FAKE_CLIS, async (t) => {
   const noPi = setup(t, { withPi: false });
   noPi.ctx.confirm();
   assert.deepEqual(await noPi.host.install(noPi.ctx, noPi.sel), { status: "skipped" });
@@ -145,7 +150,7 @@ test("win32 paths and next steps", () => {
   assert.equal(step.verify, `node "$env:USERPROFILE\\.pi\\agent\\extensions\\openviking\\scripts\\ov-memory-doctor.mjs"`);
 });
 
-test("a leftover <dest>.tmp from an interrupted install.sh is removed, since pi would load it", async (t) => {
+test("a leftover <dest>.tmp from an interrupted install.sh is removed, since pi would load it", POSIX_FAKE_CLIS, async (t) => {
   const { ctx, sel, host, home } = setup(t);
   const leftover = path.join(home, ".pi", "agent", "extensions", "openviking.tmp");
   mkdirSync(leftover, { recursive: true });

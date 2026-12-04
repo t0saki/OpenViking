@@ -29,7 +29,8 @@ import { homeEnv, withPath } from "./test-home.mjs";
 const b64 = (s) => Buffer.from(s).toString("base64url");
 
 test("whichCommand returns the first executable path without a line terminator", () => {
-  const dir = mkdtempSync(join(tmpdir(), "ov-doctor-path-"));
+  // Native: Windows answers with the long form of an 8.3 temp dir.
+  const dir = realpathSync.native(mkdtempSync(join(tmpdir(), "ov-doctor-path-")));
   const originalPath = process.env.PATH;
   const command = `ov-doctor-probe-${process.pid}`;
   const filename = process.platform === "win32" ? `${command}.exe` : command;

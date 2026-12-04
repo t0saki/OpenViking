@@ -11,6 +11,11 @@ import claude, {
 } from "./claude.mjs";
 import { WIN_HOME, linuxCtx, readCliLog, selection, win32Ctx } from "./support.test.mjs";
 
+// Skipped on Windows: the fake CLIs here are #! scripts on a ":"-separated PATH,
+// which Windows cannot start. Linux runs these; the win32 tests in this file
+// drive the same step down its Windows branch.
+const POSIX_FAKE_CLIS = { skip: process.platform === "win32" && "fake CLIs are #! scripts Windows cannot start" };
+
 const ID = "openviking-memory@openviking";
 const win = createPlatform({ os: "win32", env: { USERPROFILE: WIN_HOME } });
 const linux = createPlatform({ os: "linux", env: { HOME: "/home/u" } });
@@ -100,7 +105,7 @@ test("legacy hooks are dropped from settings, other hooks kept", () => {
 
 const CLAUDE_URL = "https://docs.openviking.ai/dl/plugins/claude/marketplace.json";
 
-test("native claude, archive mode: URL marketplace, plugin install, auto-update, status line (install.sh:2513-2547)", async (t) => {
+test("native claude, archive mode: URL marketplace, plugin install, auto-update, status line (install.sh:2513-2547)", POSIX_FAKE_CLIS, async (t) => {
   const responses = [
     { prefix: ["plugin", "--help"] },
     { prefix: ["--version"], stdout: "2.1.300 (Claude Code)\n" },
@@ -148,7 +153,7 @@ test("native claude, archive mode: URL marketplace, plugin install, auto-update,
   assert.match(next.updates, /^automatic/u);
 });
 
-test("dev mode registers the bundle directory; a failing add is fatal", async (t) => {
+test("dev mode registers the bundle directory; a failing add is fatal", POSIX_FAKE_CLIS, async (t) => {
   const responses = [
     { prefix: ["plugin", "--help"] },
     { prefix: ["plugin", "marketplace", "list", "--json"], stdout: "[]" },
@@ -160,7 +165,7 @@ test("dev mode registers the bundle directory; a failing add is fatal", async (t
   assert.ok(readCliLog(home).some((entry) => entry.argv.join(" ") === `plugin marketplace add ${ctx.bundle.root}`));
 });
 
-test("a missing command or one without `plugin` is skipped with a Not done line", async (t) => {
+test("a missing command or one without `plugin` is skipped with a Not done line", POSIX_FAKE_CLIS, async (t) => {
   const { ctx } = linuxCtx(t, { clis: { "claude-old": [{ prefix: ["plugin"], exit: 1 }] } });
   assert.deepEqual(await claude.install(ctx, selection(ctx.platform, "claude", { bin: "claude-missing" })), { status: "skipped" });
   assert.deepEqual(await claude.install(ctx, selection(ctx.platform, "claude", { bin: "claude-old" })), { status: "skipped" });
@@ -212,7 +217,7 @@ test("win32: an OpenViking home with $ in it skips the status line instead of wr
   assert.match(out.join(""), /status line is skipped/u);
 });
 
-test("no tty: an existing foreign status line is left alone; ours from an older installer is repointed", async (t) => {
+test("no tty: an existing foreign status line is left alone; ours from an older installer is repointed", POSIX_FAKE_CLIS, async (t) => {
   const responses = [{ prefix: ["plugin", "--help"] }];
   const { ctx, home } = linuxCtx(t, { clis: { claude: responses }, confirmed: false });
   mkdirSync(path.join(home, ".claude"), { recursive: true });

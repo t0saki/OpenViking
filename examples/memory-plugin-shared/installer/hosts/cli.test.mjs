@@ -12,6 +12,11 @@ import {
   chooseCliPrefix, cliSupported, cliUninstallCommand, createCliHost, dirWritable, npmGlobalDirs, npmPrefixFrom, ovPath, passesPrefix,
 } from "./cli.mjs";
 
+// Skipped on Windows: the fake CLIs here are #! scripts on a ":"-separated PATH,
+// which Windows cannot start. Linux runs these; the win32 tests in this file
+// drive the same step down its Windows branch.
+const POSIX_FAKE_CLIS = { skip: process.platform === "win32" && "fake CLIs are #! scripts Windows cannot start" };
+
 const SPEC = harness("cli");
 const quiet = { stdout: { write() {} }, stderr: { write() {} } };
 
@@ -60,7 +65,7 @@ fs.chmodSync(ov, 0o755);`);
   return { home, prefix, ctx, sel, out, calls };
 }
 
-test("installs into npm's writable global prefix, sets the display language, checks ov", async (t) => {
+test("installs into npm's writable global prefix, sets the display language, checks ov", POSIX_FAKE_CLIS, async (t) => {
   const { ctx, sel, prefix, calls, out } = setup(t);
   mkdirSync(prefix, { recursive: true });
   const host = createCliHost();
@@ -87,7 +92,7 @@ test("installs into npm's writable global prefix, sets the display language, che
   });
 });
 
-test("an unwritable npm prefix falls back to ~/.local, passed as --prefix", async (t) => {
+test("an unwritable npm prefix falls back to ~/.local, passed as --prefix", POSIX_FAKE_CLIS, async (t) => {
   const { ctx, sel, calls, home } = setup(t, { npmPrefix: "/nonexistent-root-owned" });
   const host = createCliHost({ access: () => { throw Object.assign(new Error("EACCES"), { code: "EACCES" }); } });
   await host.prepare(ctx, sel);

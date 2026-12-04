@@ -14,6 +14,11 @@ import { mergeZcode, renderHost } from "../../lib/install/registrations.mjs";
 import { deps } from "./cursor.mjs";
 import zcode, { cleanZcodeConfig } from "./zcode.mjs";
 
+// Skipped on Windows: this drives the POSIX branch (os "linux") over the real
+// file system, whose paths are Windows paths there. Linux runs it; the win32
+// tests in this file cover the Windows branch.
+const POSIX_ON_DISK = { skip: process.platform === "win32" && "the POSIX branch over a Windows file system" };
+
 const EXAMPLES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 const WIN_HOME = "C:\\Users\\Jane O'Doe 张三";
 // A plain name with a space, a CJK name, and both with an apostrophe.
@@ -274,7 +279,7 @@ test("win32: next steps are PowerShell-pasteable for every home", async () => {
   assert.equal(zcode.nextSteps(zhCtx, zh.sel).next, "重启 ZCode");
 });
 
-test("install folds hooks and MCP into config.json, keeps user settings, uninstall restores them", async (t) => {
+test("install folds hooks and MCP into config.json, keeps user settings, uninstall restores them", POSIX_ON_DISK, async (t) => {
   const lines = [];
   const { home, ctx, sel } = realSetup(t, lines);
   const configPath = path.join(home, ".zcode", "cli", "config.json");

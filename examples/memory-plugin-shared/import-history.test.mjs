@@ -44,7 +44,8 @@ const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
 
 function tempRoot(t) {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), "ov-import-history-")));
+  // Native: the long form of an 8.3 temp dir on Windows, as the plugins see a cwd.
+  const root = realpathSync.native(mkdtempSync(join(tmpdir(), "ov-import-history-")));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   return root;
 }
@@ -442,6 +443,7 @@ test("dry run reports the plan and writes nothing; --yes imports; a re-run is a 
   assert.ok(server.calls.slice(writes).every((c) => c.method === "GET"), "a re-run writes nothing");
 });
 
+// Paths are shown with the OS's separator (~\src on Windows).
 test("--list shows each session's id, state and a preview, and only reads", async (t) => {
   const root = tempRoot(t);
   const server = await fakeServer(t);
@@ -466,7 +468,7 @@ test("--list shows each session's id, state and a preview, and only reads", asyn
   const text = await runMain(["--harness", "claude", "--cwd", repo, "--list"], env);
   assert.match(text.out, /session list, no conversation content was sent/);
   assert.match(text.out, /listed:\s+3 sessions, 2 not yet in OpenViking/);
-  assert.match(text.out, /^ {4}s-2 {2}\S+ \S+Z {2}4 msgs {2}new {2}~\/src\/app\/src$/m);
+  assert.match(text.out, /^ {4}s-2 {2}\S+ \S+Z {2}4 msgs {2}new {2}~[\\/]src[\\/]app[\\/]src$/m);
   assert.match(text.out, /first: "Why is CI red\?"/);
   assert.match(text.out, /last: {2}"Fix it"/);
   assert.match(text.out, /captured by the plugin/);
@@ -625,7 +627,7 @@ test("a rejected key stops the import with a hint and nothing written", async (t
 
   const run = await runMain(["--harness", "claude", "--cwd", repo, "--yes"], homeEnv(home));
   assert.equal(run.code, 1);
-  assert.match(run.err, /rejected the API key \(HTTP 401\); check the key in ~\/\.openviking\/ovcli\.conf\. Nothing was imported/);
+  assert.match(run.err, /rejected the API key \(HTTP 401\); check the key in ~[\\/]\.openviking[\\/]ovcli\.conf\. Nothing was imported/);
   assert.ok(server.calls.every((c) => c.method === "GET"));
 
   // A dry run still reports what it found locally.
@@ -814,7 +816,7 @@ test("--input runs the same pipeline: filters, roles, dates, redaction, dedupe",
   assert.ok(server.calls.some((c) => c.url === "/api/v1/sessions/oc-ses_new"), "checks for the plugin's own capture");
 
   const text = await runMain(args, env);
-  assert.match(text.out, /harness: {4}OpenCode \(~\/sessions\.jsonl\)/);
+  assert.match(text.out, /harness: {4}OpenCode \(~[\\/]sessions\.jsonl\)/);
   assert.match(text.out, /1 undated \(no time on any message\)/);
   assert.match(text.out, /dropped: {4}3 messages in the input with a role other than user or assistant/);
   assert.doesNotMatch(text.out, /the-real-key-123|system prompt|tool output|sub-agent/);

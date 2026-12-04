@@ -72,9 +72,16 @@ test("runCli logs argv, passes env and stdin, and reports a missing CLI", async 
   ctx.confirm();
   const bin = join(home, "bin");
   mkdirSync(bin);
-  const script = join(bin, "fakecli");
-  writeFileSync(script, `#!${process.execPath}\nlet s="";process.stdin.on("data",d=>s+=d).on("end",()=>{process.stdout.write(JSON.stringify({argv:process.argv.slice(2),key:process.env.K,s}))});\n`);
-  chmodSync(script, 0o755);
+  const body = 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{process.stdout.write(JSON.stringify({argv:process.argv.slice(2),key:process.env.K,s}))});\n';
+  // Windows starts no #! script: there the CLI is a .cmd wrapper, as npm makes them.
+  const script = join(bin, process.platform === "win32" ? "fakecli.cmd" : "fakecli");
+  if (process.platform === "win32") {
+    writeFileSync(join(bin, "fakecli.cjs"), body);
+    writeFileSync(script, `@"${process.execPath}" "%~dp0fakecli.cjs" %*\r\n`);
+  } else {
+    writeFileSync(script, `#!${process.execPath}\n${body}`);
+    chmodSync(script, 0o755);
+  }
   const result = await ctx.runCli(script, ["plugin", "add", "x y"], { env: { K: "secret" }, input: "in" });
   assert.deepEqual(JSON.parse(result.stdout), { argv: ["plugin", "add", "x y"], key: "secret", s: "in" });
   assert.deepEqual(ctx.records.calls.at(-1).argv, [script, "plugin", "add", "x y"]);

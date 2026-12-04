@@ -22,8 +22,11 @@ const TRANSCRIPT = join(PLUGIN, "hosts", "qoder", "fixtures", "tooluse.jsonl");
 
 async function withSession(t, fn) {
   const files = await writeCredentialFiles("ov-hook-entry-", { ovcli: { url: "http://127.0.0.1:9", api_key: "k" }, ov: {} });
-  // A detached worker may still be writing its state when the test ends.
-  t.after(() => rmSync(files.dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
+  // A detached worker may still be writing its state when the test ends. On
+  // Windows it also holds the directory as its cwd until it exits, which can
+  // take seconds once the mock server is gone (a refused loopback connect is
+  // retried there for about two seconds), and rmdir fails with EBUSY till then.
+  t.after(() => rmSync(files.dir, { recursive: true, force: true, maxRetries: 100, retryDelay: 100 }));
   const transcript = join(files.dir, "session.jsonl");
   copyFileSync(TRANSCRIPT, transcript);
   const seen = [];

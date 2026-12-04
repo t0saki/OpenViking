@@ -100,7 +100,11 @@ $bytes = [System.IO.File]::ReadAllBytes($env:OV_JOB_INPUT)
 $p.StandardInput.BaseStream.Write($bytes, 0, $bytes.Length)
 $p.StandardInput.Close()
 $null = $p.StandardOutput.ReadToEnd()
+$readAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
 $p.WaitForExit()
+$exitAt = ([DateTimeOffset]$p.ExitTime.ToUniversalTime()).ToUnixTimeMilliseconds()
+# Diagnostics for a failure message: when the hook's stdout reached EOF, set against its exit.
+[Console]::Out.WriteLine("hook exited at $exitAt; its stdout reached EOF at $readAt")
 if ($env:OV_JOB_PRESERVE -eq '1') { [OvJob]::SetFlags($job, [uint32]$env:OV_JOB_PRESERVE_FLAGS) }
 [OvJob]::Close($job)
 [Console]::Out.WriteLine([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds())
@@ -177,6 +181,7 @@ function holdLock(env) {
 async function releaseLock(lock, closedAt) {
   await new Promise((resolve) => setTimeout(resolve, Math.max(0, closedAt + 1_500 - Date.now())));
   rmSync(lock, { recursive: true, force: true });
+  return Date.now();
 }
 
 async function waitFor(predicate, ms) {
@@ -204,8 +209,9 @@ test("the worker survives a job whose kill-on-close is cleared before close, as 
     const run = await runInJob({ input, env, flags: KILL_ON_JOB_CLOSE | BREAKAWAY_OK, preserve: true });
     assert.equal(run.code, 0, run.stderr);
     assert.ok(Number.isFinite(run.closedAt), run.stdout);
-    await releaseLock(lock, run.closedAt);
-    assert.ok(await waitFor(() => batches.length > 0, 15_000), "the worker died with the hook's job");
+    const released = await releaseLock(lock, run.closedAt);
+    assert.ok(await waitFor(() => batches.length > 0, 15_000),
+      `the worker died with the hook's job (${run.stdout.trim().split(/\r?\n/u).join("; ")}; lock released at ${released})`);
     assert.equal(batches[0].body.messages.length, 3);
   });
 });
