@@ -38,6 +38,7 @@ env:
   WINDOWS_SUITES: >-
     examples/memory-plugin-shared/installer/launcher.test.mjs
     examples/memory-plugin-shared/installer/registrations-replay.test.mjs
+    examples/memory-plugin-shared/installer/windows-e2e.test.mjs
     examples/memory-plugin-shared/detached-writer-survival.test.mjs
   # Tests that run install.sh or the stage script through bash, named as files
   # because they do not skip themselves; pr.yml runs them on Linux, and the
@@ -187,6 +188,11 @@ jobs:
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test examples/memory-plugin-shared/installer/registrations-replay.test.mjs
 
+      # Needs the bundle staged above, like the launcher's real install.
+      - name: Every agent installed, re-installed and removed by the engine
+        if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
+        run: node --test examples/memory-plugin-shared/installer/windows-e2e.test.mjs
+
       - name: Detached writer survives the hook process and a job object
         if: ${{ !cancelled() && steps.ready.outcome == 'success' }}
         run: node --test examples/memory-plugin-shared/detached-writer-survival.test.mjs
@@ -209,9 +215,10 @@ jobs:
 
   # CodeBuddy runs hooks through Git Bash (`bash.exe -c`) when it finds one and
   # through PowerShell otherwise (getShellConfiguration in
-  # @tencent-ai/codebuddy-code 2.188.1, dist/codebuddy.js), so its registration
-  # has to work both ways. The job above proves the PowerShell way; this one
-  # keeps Git for Windows in place and replays the registrations through it.
+  # @tencent-ai/codebuddy-code 2.188.1, dist/codebuddy.js), and Claude Code
+  # runs its hooks and status line the same way, so their registrations have
+  # to work both ways. The job above proves the PowerShell way; this one keeps
+  # Git for Windows in place and replays the registrations through it.
   codebuddy-git-bash:
     name: windows-2025 / CodeBuddy with Git Bash
     runs-on: windows-2025
@@ -238,9 +245,9 @@ jobs:
         run: |
           if (-not (Test-Path 'C:\Program Files\Git\bin\bash.exe')) { throw 'Git Bash is missing from this runner image' }
 
-      # The whole file, not a name filter: the CodeBuddy cases are subtests of
-      # per-shell parents a filter on "codebuddy" would never start. The replay
-      # fails here if a CodeBuddy hook is not run through this bash.
+      # The whole file, not a name filter: the CodeBuddy and Claude Code cases
+      # are subtests of per-shell parents a name filter would never start. The
+      # replay fails here if one of their hooks is not run through this bash.
       - name: Registrations replayed with Git Bash available
         env:
           OPENVIKING_TEST_GIT_BASH: 'C:\Program Files\Git\bin\bash.exe'
