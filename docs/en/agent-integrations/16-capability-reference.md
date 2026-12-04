@@ -620,7 +620,7 @@ The `viking://` guard: a file tool whose path is a `viking://` URI is denied wit
 
 ## Notes by integration
 
-The shared-flow hosts all ship from `examples/agent-hook-plugin/` (plugin version 1.0.1 for all of them), with one hook entry, one MCP proxy, and one set of skills. How each differs from the baseline is in [Host differences](#host-differences); why it differs is on the host's own page.
+The shared-flow hosts all ship from `examples/agent-hook-plugin/` (plugin version 1.0.2 for all of them), with one hook entry, one MCP proxy, and one set of skills. How each differs from the baseline is in [Host differences](#host-differences); why it differs is on the host's own page.
 
 <a id="claude-code"></a><a id="codex"></a><a id="codex-and-traecode-cli-2-0"></a><a id="trae-cli-traecode-cli-2-0"></a><a id="cursor"></a><a id="trae-and-trae-cn"></a><a id="trae-trae-cn-ide-editions"></a><a id="zcode"></a><a id="kimi-code"></a><a id="kimicode"></a><a id="codebuddy-code"></a><a id="qoder-cli"></a><a id="github-copilot"></a><a id="antigravity"></a><a id="opencode"></a><a id="dsh"></a><a id="dsh-deepseek-harness"></a><a id="pi"></a><a id="pi-pi-coding-agent-extension"></a>
 
