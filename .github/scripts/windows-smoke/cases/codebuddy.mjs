@@ -248,14 +248,21 @@ export default {
     ctx.note("codebuddyHookSpawns", spawns.map((s) => `${s.shell} | ${s.timeoutMs}ms | ${s.cmd}`));
     ctx.note("codebuddySessionEndHooks", sessionEnd);
     const want = expectedShell(ctx);
-    if (want) {
-      ctx.check(`CodeBuddy's log: every hook spawned with ${want}`, spawns.length >= 3 && spawns.every((s) => want.test(s.shell)),
-        spawns.map((s) => `${s.shell} ${s.cmd}`).join("\n") || "no [HookExecutor] spawn lines in ~/.codebuddy/logs");
+    // The log is not always flushed with these lines before the process exits: a cross-check when
+    // present, the watcher below is the witness that must see the hooks.
+    if (want && spawns.length) {
+      ctx.check(`CodeBuddy's log: every hook spawned with ${want}`, spawns.every((s) => want.test(s.shell)),
+        spawns.map((s) => `${s.shell} ${s.cmd}`).join("\n"));
     }
     if (ctx.isWindows) {
       try { writeFileSync(watchFiles(ctx).stop, "stop"); } catch {}
-      const watched = readWatch(ctx).filter((w) => w.name && /^node(\.exe)?$/iu.test(w.name));
+      const nodes = readWatch(ctx).filter((w) => w.name && /^node(\.exe)?$/iu.test(w.name));
+      // A hook process carries its event (`hook.mjs" stop codebuddy`, `uri-guard.mjs" codebuddy`); the
+      // detached capture worker is `node.exe "...\hook.mjs"` with nothing after it and outlives its parent.
+      const isHook = (w) => /(hook|uri-guard)\.mjs"?\s+[a-z]/u.test(String(w.commandLine));
+      const watched = nodes.filter(isHook);
       ctx.note("hookShellWatch", watched.map((w) => ({ hook: w.commandLine, parent: `${w.parentName}: ${w.parentCommandLine}`, grandparent: `${w.grandparentName}: ${w.grandparentCommandLine}` })));
+      ctx.note("hookWorkersSeen", nodes.filter((w) => !isHook(w)).map((w) => `${w.commandLine} <- ${w.parentName}`));
       const parent = process.env.OVSMOKE_GIT === "present" ? /^bash\.exe$/iu : noPwsh(ctx) ? /^powershell\.exe$/iu : /^pwsh\.exe$/iu;
       ctx.check(`watcher: hook node processes were started by ${parent}`, watched.length > 0 && watched.every((w) => parent.test(String(w.parentName))),
         watched.map((w) => `${w.parentName} <- ${w.commandLine}`).join("\n") || "the watcher saw no hook process");
