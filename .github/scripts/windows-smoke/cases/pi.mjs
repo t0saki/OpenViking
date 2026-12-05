@@ -15,7 +15,7 @@
  * for pi, and that absence is itself checked: no process of ours was started.
  */
 
-import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const VERSION = process.env.OVSMOKE_PI_VERSION || "1.8.0";
@@ -40,6 +40,15 @@ function piPackageDir(ctx) {
   return ctx.isWindows
     ? path.join(ctx.toolsDir, "node_modules", ...PACKAGE.split("/"))
     : path.join(ctx.toolsDir, "lib", "node_modules", ...PACKAGE.split("/"));
+}
+
+function readSettings(ctx) {
+  try { return JSON.parse(readFileSync(path.join(agentDir(ctx), "settings.json"), "utf8")); } catch { return null; }
+}
+
+/** Whether settings.json still lists the extension directory as a package, in either slash form. */
+function listsExtension(settings) {
+  return (settings?.packages || []).some((entry) => /extensions(?:\\+|\/)openviking/u.test(typeof entry === "string" ? entry : JSON.stringify(entry)));
 }
 
 /** pi's own report of an extension that failed to load or threw in a handler. */
@@ -83,6 +92,18 @@ export default {
       PI_OFFLINE: "1",
       PI_SKIP_VERSION_CHECK: "1",
     });
+    // What an older installer left: the extension directory also registered as a pi package
+    // (a duplicate load). The installer must drop it with `pi remove <dir>`, through pi.cmd, on a
+    // path with a space, an apostrophe and CJK. pi's own `pi install` writes the entry, so the
+    // stored form is whatever pi writes on Windows.
+    const ext = extensionDir(ctx);
+    mkdirSync(ext, { recursive: true });
+    writeFileSync(path.join(ext, "index.ts"), "export default function () {}\n");
+    const added = await ctx.run(piShim(ctx), ["install", ext], { label: "pi install <stale extension dir>" });
+    const settings = readSettings(ctx);
+    ctx.note("piPackagesBeforeInstall", settings?.packages ?? null);
+    ctx.check("precondition: a stale package entry for the extension directory", added.code === 0 && listsExtension(settings),
+      `${added.code} ${added.stderr} ${JSON.stringify(settings)}`);
   },
 
   turn(ctx) {
@@ -124,6 +145,15 @@ export default {
       }
     }
     return out;
+  },
+
+  async afterInstall(ctx, { install }) {
+    const settings = readSettings(ctx);
+    ctx.note("piPackagesAfterInstall", settings?.packages ?? null);
+    ctx.check("the installer dropped the stale package entry (pi remove)", !listsExtension(settings), JSON.stringify(settings));
+    ctx.check("the installer's validation found no duplicate registration", !/still registered as a package/u.test(install.stdout + install.stderr), "");
+    const list = await ctx.run(piShim(ctx), ["list"], { label: "pi list after install" });
+    ctx.note("piListAfterInstall", `${list.code} ${list.stdout.trim()} ${list.stderr.trim()}`.slice(0, 1500));
   },
 
   observe(ctx, { turn, probes }) {
