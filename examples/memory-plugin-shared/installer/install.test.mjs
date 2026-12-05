@@ -348,3 +348,11 @@ test("win32: a node on PATH older than the runtime needs is not registered; the 
   assert.equal(checkPathNode(launched).found, "C:\\old\\node.exe");
   assert.equal(checkPathNode(createPlatform({ os: "linux", env: { HOME: "/h" } })), null);
 });
+
+test("win32: no node on the PATH a newly started agent gets is reported; configs get the running node", () => {
+  const platform = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\j", PATH: "C:\\fnm;C:\\Windows", OPENVIKING_AGENT_PATH: "C:\\Windows" }, execPath: "C:\\fnm\\node.exe",
+    probe: memoryProbe({ files: ["C:\\fnm\\node.exe"], caseInsensitive: true, pathFlavour: win32 }), spawnSync: () => { throw new Error("not asked"); } });
+  const result = checkPathNode(platform);
+  assert.equal(result.found, "");
+  assert.equal(result.platform.nodeBin, "C:\\fnm\\node.exe");
+});

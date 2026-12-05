@@ -58,12 +58,13 @@ const BARE_NODE_HOSTS = new Set(["claude", "codex", "codebuddy", "qoder", "kimic
  * PATH a restarted agent gets when the launcher passes it
  * (OPENVIKING_AGENT_PATH): the engine's own PATH has the chosen node first.
  * Returns null when it is fine, else the platform with the running node as
- * nodeBin and what was found.
+ * nodeBin and what was found ("" when that PATH has no node).
  */
 export function checkPathNode(platform) {
   if (!platform.isWindows) return null;
   const agentPath = platform.getEnv("OPENVIKING_AGENT_PATH");
   const nodeBin = agentPath ? platform.which("node", { pathValue: agentPath }) : platform.nodeBin;
+  if (agentPath && !nodeBin) return { platform: Object.freeze({ ...platform, nodeBin: platform.execPath }), found: "" };
   if (!nodeBin || platform.samePath(nodeBin, platform.execPath)) return null;
   // The runtime's own floor: the global fetch the hooks use (install.sh:4317).
   const floor = Number(VERSION_FLOORS.node.posix.split(".")[0]);
@@ -350,7 +351,10 @@ export async function main({ argv = process.argv.slice(2), platform: given, io: 
 
     if (pathNode && selection.selected.some((id) => BARE_NODE_HOSTS.has(id))) {
       const found = `${pathNode.found}, ${pathNode.version ? `v${pathNode.version}` : t("version unknown", "版本未知")}`;
-      ctx.notDone(t(
+      ctx.notDone(!pathNode.found ? t(
+        "Node.js is not on the PATH that newly started apps get. Agents started from this shell can run their hooks; agents started elsewhere (for example from the Start menu) need Node.js on the user or system PATH.",
+        "新启动的应用拿到的 PATH 上没有 Node.js。从当前终端启动的 Agent 可以正常运行 hook；从其他地方（例如开始菜单）启动的 Agent 需要把 Node.js 加到用户或系统 PATH。",
+      ) : t(
         `The node on PATH (${found}) is too old for the hooks of agents that start the node on their PATH. Put Node.js ${pathNode.floor} or newer first on PATH (for example ${platform.path.dirname(platform.execPath)}) or remove the old one.`,
         `PATH 上的 node（${found}）版本过低，会按 PATH 启动 node 的 Agent hook 无法运行。请把 Node.js ${pathNode.floor} 或更新版本放到 PATH 最前面（例如 ${platform.path.dirname(platform.execPath)}），或移除旧版本。`,
       ));
