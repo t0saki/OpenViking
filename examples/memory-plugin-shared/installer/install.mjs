@@ -54,24 +54,29 @@ const BARE_NODE_HOSTS = new Set(["claude", "codex", "codebuddy", "qoder", "kimic
 /**
  * win32: the launcher may run the engine with a node other than the first
  * one on PATH, which is the one hooks and configs get. install.sh checks the
- * node it registers (install.sh:4315-4325); this checks that one too.
+ * node it registers (install.sh:4315-4325); this checks that one too, on the
+ * PATH a restarted agent gets when the launcher passes it
+ * (OPENVIKING_AGENT_PATH): the engine's own PATH has the chosen node first.
  * Returns null when it is fine, else the platform with the running node as
  * nodeBin and what was found.
  */
 export function checkPathNode(platform) {
-  if (!platform.isWindows || !platform.nodeBin || platform.samePath(platform.nodeBin, platform.execPath)) return null;
+  if (!platform.isWindows) return null;
+  const agentPath = platform.getEnv("OPENVIKING_AGENT_PATH");
+  const nodeBin = agentPath ? platform.which("node", { pathValue: agentPath }) : platform.nodeBin;
+  if (!nodeBin || platform.samePath(nodeBin, platform.execPath)) return null;
   // The runtime's own floor: the global fetch the hooks use (install.sh:4317).
   const floor = Number(VERSION_FLOORS.node.posix.split(".")[0]);
   let version = "";
   try {
-    const result = platform.spawnSync(platform.nodeBin, ["-p", "process.versions.node"], { encoding: "utf8", windowsHide: true });
+    const result = platform.spawnSync(nodeBin, ["-p", "process.versions.node"], { encoding: "utf8", windowsHide: true });
     if (result?.status === 0) version = String(result.stdout || "").trim();
   } catch {}
   const major = Number(/^(\d+)\./u.exec(version)?.[1]);
   if (major >= floor) return null;
   return {
     platform: Object.freeze({ ...platform, nodeBin: platform.execPath }),
-    found: platform.nodeBin,
+    found: nodeBin,
     version: /^\d+\.\d+\.\d+$/u.test(version) ? version : "",
     // What to install instead: the launcher's floor.
     floor: Number(VERSION_FLOORS.node.win32.split(".")[0]),

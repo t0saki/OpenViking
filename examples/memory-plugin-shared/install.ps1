@@ -796,6 +796,9 @@ $OpenVikingInstallResult = @(& {
       # PATH, so the one checked above goes first even when an older one came
       # before it (machine PATH entries precede the user's).
       $environment['PATH'] = [IO.Path]::GetDirectoryName($node.Path) + [IO.Path]::PathSeparator + $env:PATH
+      # A restarted agent gets the machine PATH, then the user's: the engine
+      # warns when the node first there is too old for the hooks.
+      $environment['OPENVIKING_AGENT_PATH'] = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
       return (Invoke-Engine $node.Path $engine.Entry $environment)
     } finally {
       Remove-TreeQuietly $workDir

@@ -101,10 +101,12 @@ export const ENV_VARS = Object.freeze({
   QODER_CONFIG_DIR: { posix: true },
   QODERCN_CONFIG_DIR: { posix: true },
   // Windows launcher → engine: the argument list, how this run installed
-  // Node.js (summary.mjs), and the language the launcher spoke (i18n.mjs).
+  // Node.js (summary.mjs), the language the launcher spoke (i18n.mjs), and
+  // the PATH a restarted agent gets (install.mjs checkPathNode).
   OPENVIKING_INSTALL_ARGV: { win32: true },
   OPENVIKING_NODE_SOURCE: { win32: true },
   OPENVIKING_LANG_DETECTED: { win32: true },
+  OPENVIKING_AGENT_PATH: { win32: true },
 });
 
 /**

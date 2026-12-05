@@ -326,5 +326,9 @@ test("win32: a node on PATH older than the runtime needs is not registered; the 
   const same = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\j", PATH: "C:\\n" }, execPath: "C:\\n\\node.exe",
     probe: memoryProbe({ files: ["C:\\n\\node.exe"], caseInsensitive: true, pathFlavour: win32 }), spawnSync: () => { throw new Error("not asked"); } });
   assert.equal(checkPathNode(same), null);
+  // Under the launcher the running node is first on PATH; a restarted agent's PATH decides.
+  const launched = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\j", PATH: "C:\\n", OPENVIKING_AGENT_PATH: "C:\\old;C:\\n" }, execPath: "C:\\n\\node.exe",
+    probe: memoryProbe({ files: ["C:\\n\\node.exe", "C:\\old\\node.exe"], caseInsensitive: true, pathFlavour: win32 }), spawnSync: () => ({ status: 0, stdout: "16.20.2\n" }) });
+  assert.equal(checkPathNode(launched).found, "C:\\old\\node.exe");
   assert.equal(checkPathNode(createPlatform({ os: "linux", env: { HOME: "/h" } })), null);
 });
