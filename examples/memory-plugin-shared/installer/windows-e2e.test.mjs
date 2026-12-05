@@ -28,7 +28,7 @@ import { rm } from "node:fs/promises";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import { installFakes } from "../testing/fake-cli.mjs";
+import { installFakes, readCliLog } from "../testing/fake-cli.mjs";
 import { stagedBundle } from "../testing/staged-bundle.mjs";
 import { withMockOpenViking, writeJson } from "../testing/support.mjs";
 import { harness } from "./catalog.mjs";
@@ -48,7 +48,7 @@ const HARNESSES = ["claude", "codex", "cursor", "trae", "trae-cn", "zcode", "cop
   "antigravity", "opencode", "pi", "dsh", "cli"];
 const FAKES = {
   claude: true, codex: true, kimi: true, codebuddy: true, qodercli: true, qoderclicn: true, agy: true,
-  opencode: true, pi: true, npm: true, git: true,
+  opencode: true, pi: true, npm: true,
   // dsh composes an added plugin into the profile it dumps; validation reads that dump.
   dsh: { responses: [{ prefix: ["--profile", "web", "--dump-config"], stdout: "plugins:\n  - openviking-memory-runtime\n" }] },
 };
@@ -176,6 +176,9 @@ test("every agent: install, re-install and uninstall through the engine in a CJK
       if (!file.endsWith(".jsonl")) assert.doesNotThrow(() => JSON.parse(bytes.toString("utf8")), file);
     }
     if (IS_WINDOWS) {
+      // Without Git, Codex installs from the downloaded bundle directory.
+      const adds = readCliLog(env.OPENVIKING_FAKE_CLI_LOG).filter((call) => call.cli === "codex" && call.argv[2] === "add");
+      assert.deepEqual(adds.map((call) => call.argv[3]), [path.join(home, ".openviking", "memory-plugin-marketplace")]);
       // PowerShell-run hooks name the OpenViking home through $env:USERPROFILE, so the
       // profile name never sits inside the command text.
       for (const host of ["cursor", "trae", "trae-cn"]) {

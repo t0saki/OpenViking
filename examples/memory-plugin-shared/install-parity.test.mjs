@@ -1494,6 +1494,7 @@ describe("parity test helpers", () => {
         };
         const resolveOptions = { pathValue: env.PATH };
         const source = join(dir, "market place", "Jane O'Doe 张三");
+        mkdirSync(source, { recursive: true });
         const added = runCliSync("claude", ["plugin", "marketplace", "add", source], { env }, { resolveOptions });
         assert.equal(added.status, 0, added.stderr);
         const listed = runCliSync("claude", ["plugin", "marketplace", "list", "--json"], { env }, { resolveOptions });

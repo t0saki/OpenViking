@@ -197,6 +197,7 @@ function pluginHost(spec, argv, state) {
     if (action === "add") {
       const source = rest[2];
       if (!source) return result("", 1, "marketplace add: missing source\n");
+      if (path.isAbsolute(source) && !existsSync(source)) return result("", 1, `marketplace add: ${source} does not exist\n`);
       s.marketplaces = s.marketplaces.filter((m) => m.name !== MARKETPLACE).concat({ name: MARKETPLACE, path: source });
       saveState(state);
       return result(`Successfully added marketplace: ${MARKETPLACE}\n`);
