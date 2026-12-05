@@ -371,6 +371,8 @@ try {
 
   const probes = readJsonl(files.probe);
   note("hookProcesses", probes.map((p) => `${p.worker ? "detached worker" : (p.argv || []).slice(0, 3).map((a) => path.basename(String(a))).join(" ")} <- ${p.parent}${p.env?.SHLVL ? ` SHLVL=${p.env.SHLVL}` : ""}`));
+  const parentCommands = [...new Set(probes.filter((p) => !p.worker && p.parentCommand && p.parent !== "claude.exe").map((p) => p.parentCommand))];
+  if (parentCommands.length) note("hookParentCommandLines", parentCommands.map((c) => (c.length > 1200 ? `${c.slice(0, 1200)}...` : c)));
   if (hostCase.observe) await hostCase.observe(ctx, { turn, ovEntries, modelEntries, probes, debug });
   if (hostCase.expect?.hookParent) {
     const want = hostCase.expect.hookParent(ctx);

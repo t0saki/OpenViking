@@ -22,6 +22,17 @@ try {
       if (process.platform === "win32") {
         const out = execFileSync("tasklist.exe", ["/FI", `PID eq ${process.ppid}`, "/FO", "CSV", "/NH"], { encoding: "utf8", windowsHide: true, timeout: 3000 });
         parent = (/^"([^"]+)"/u.exec(out.trim()) || [])[1] || out.trim();
+        // The parent's command line (how the agent started the shell). Costs about a second,
+        // so only for the hook process itself, not for a detached worker.
+        if (process.env.OV_HOOK_WORKER !== "1") {
+          const ps = `${process.env.SystemRoot || "C:\\Windows"}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
+          const query = `[Console]::OutputEncoding = [Text.Encoding]::UTF8; (Get-CimInstance Win32_Process -Filter 'ProcessId=${process.ppid}').CommandLine`;
+          try {
+            parentCommand = execFileSync(ps, ["-NoProfile", "-NonInteractive", "-Command", query], { encoding: "utf8", windowsHide: true, timeout: 10000 }).trim();
+          } catch (error) {
+            parentCommand = `? ${error.message}`;
+          }
+        }
       } else {
         parentCommand = fs.readFileSync(`/proc/${process.ppid}/cmdline`, "utf8").split("\0").filter(Boolean).join(" ");
         parent = parentCommand.split(" ")[0];
