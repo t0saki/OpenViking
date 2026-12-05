@@ -1,6 +1,7 @@
 {
   "hosts": [
     { "id": "codex", "git": ["hidden", "present"], "powershell": ["5.1", "7"] },
-    { "id": "opencode", "git": ["hidden", "present"], "powershell": ["5.1", "7"] }
+    { "id": "opencode", "git": ["hidden", "present"], "powershell": ["5.1", "7"] },
+    { "id": "pi", "git": ["hidden", "present"], "powershell": ["5.1", "7"] }
   ]
 }
