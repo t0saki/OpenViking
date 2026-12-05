@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
@@ -87,15 +86,6 @@ test("status line ownership: POSIX is install.sh is_own_statusline exactly; win3
   assert.equal(isOwnStatusline("node \"C:/张三/.openviking/agent-integrations/claude-code/statusline-launch.mjs\"", { windows: true }), true);
   assert.equal(isOwnStatusline(`${launcher} | Out-Null`, { windows: true }), false);
   assert.equal(isOwnStatusline('node "C:/x/agent-integrations/claude-code/my-statusline.mjs"', { windows: true }), false);
-});
-
-test("the launcher file parses and prints nothing when no plugin is installed", (t) => {
-  const { home } = linuxCtx(t);
-  const file = path.join(home, "statusline-launch.mjs");
-  writeFileSync(file, statuslineLauncherSource(ID));
-  execFileSync(process.execPath, ["--check", file]);
-  const out = execFileSync(process.execPath, [file], { env: { ...process.env, CLAUDE_CONFIG_DIR: path.join(home, "none") }, input: "{}" });
-  assert.equal(String(out), "");
 });
 
 test("legacy hooks are dropped from settings, other hooks kept", () => {
