@@ -104,6 +104,7 @@ Memories are filed under a peer derived from the repository you work in; see [Wo
 | Plugin is not activating | Missing `ov.conf` or `ovcli.conf` | Run the [installer](#install), or set `OPENVIKING_MEMORY_ENABLED=1` along with the URL/API_KEY environment variables |
 | MCP tools hit `127.0.0.1` instead of the remote server | `~/.openviking/ovcli.conf` has no `url` | Fix `ovcli.conf`, then restart Claude Code |
 | Remote auth 401 / 403 | Invalid credentials or insufficient permission | Check the active key in `ovcli.conf`; the MCP proxy re-reads it after auth failures |
+| Windows: once per session Claude Code says Git Bash wasn't found and a hook ran in PowerShell | Git for Windows is not installed, so Claude Code runs hooks in PowerShell | Nothing to fix: the OpenViking hooks ran correctly. Install [Git for Windows](https://gitforwindows.org/) to make the notice go away |
 
 ## See also
 

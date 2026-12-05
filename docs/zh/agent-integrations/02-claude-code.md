@@ -104,6 +104,7 @@ Claude Code 具备插件用到的全部事件：会话开始、提交提示、�
 | 插件未生效 | 缺少 `ov.conf` 或 `ovcli.conf` | 运行[安装脚本](#安装)，或设置 `OPENVIKING_MEMORY_ENABLED=1` 以及 URL/API_KEY 环境变量 |
 | MCP 工具连到 `127.0.0.1` 而不是远程服务器 | `~/.openviking/ovcli.conf` 中没有 `url` | 修正 `ovcli.conf` 后重启 Claude Code |
 | 远程认证 401 / 403 | 凭据无效或权限不足 | 检查 `ovcli.conf` 中当前使用的 key；MCP 代理在认证失败后会重新读取它 |
+| Windows 上每个会话提示一次找不到 Git Bash、hook 改在 PowerShell 中运行 | 没有安装 Git for Windows，Claude Code 改用 PowerShell 运行 hook | 无需处理，OpenViking 的 hook 已正常运行；安装 [Git for Windows](https://gitforwindows.org/) 后不再提示 |
 
 ## 参见
 
