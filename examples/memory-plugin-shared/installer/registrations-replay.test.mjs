@@ -1,7 +1,7 @@
 /**
  * Windows replay: every win32 registration, run through host-shell.mjs the way
- * its host runs it (cmd.exe, Windows PowerShell 5.1 and pwsh 7, Claude's
- * -EncodedCommand, Cursor's wrapper, exec/process by direct spawn), against the
+ * its host runs it (cmd.exe, Windows PowerShell 5.1 and pwsh 7 with each host's
+ * arguments, Cursor's wrapper, exec/process by direct spawn), against the
  * mock OpenViking from testing/support.mjs, for a home whose name has a space,
  * an apostrophe and CJK.
  *
@@ -34,7 +34,8 @@ const IS_WINDOWS = process.platform === "win32";
 const RUN = IS_WINDOWS || process.env.OPENVIKING_REPLAY_ANY_OS === "1";
 const SKIP = RUN ? false : "win32 only: replays the Windows registrations through cmd.exe and PowerShell";
 const TARGET = IS_WINDOWS ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
-// Both PowerShells on Windows; elsewhere the shell choice does not apply.
+// Both PowerShells on Windows, since which one a host picks depends on the
+// user's machine; elsewhere the shell choice does not apply.
 const SHELLS = IS_WINDOWS ? ["powershell", "pwsh"] : ["powershell"];
 const HOOK_TIMEOUT_MS = 60_000;
 // Set by the CI job that keeps Git for Windows: CodeBuddy and Claude Code then

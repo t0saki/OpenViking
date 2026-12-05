@@ -58,29 +58,45 @@ function cursorWrapper(command, payloadFile) {
 }
 
 /**
+ * Claude Code, Codex and CodeBuddy start their PowerShell hooks with pwsh when
+ * it is on PATH (Codex also tries its fixed install path), otherwise with
+ * Windows PowerShell 5.1: observed with Claude Code 2.1.337, codex-cli 0.174.0
+ * and CodeBuddy Code 2.188.1 on windows-2025. Other hosts keep 5.1 unless told.
+ */
+const PWSH_FIRST = new Set(["claude", "codex", "codebuddy"]);
+const CODEX_PWSH = "C:\\Program Files\\PowerShell\\7\\pwsh.exe";
+
+function windowsPowerShell(host, platform, shell) {
+  if (shell) return shell === "pwsh" ? "pwsh.exe" : "powershell.exe";
+  if (!PWSH_FIRST.has(host)) return "powershell.exe";
+  if (platform.which?.("pwsh")) return "pwsh.exe";
+  if (host === "codex" && platform.probe?.isFile?.(CODEX_PWSH)) return CODEX_PWSH;
+  return "powershell.exe";
+}
+
+/**
  * The exact process a host starts for a registration.
  *
  * @param {Registration} registration
  * @param {{platform: object, vars?: Record<string,string>, shell?: "powershell"|"pwsh", payloadFile?: string}} options
  *   `vars`: host-provided variables (CLAUDE_PLUGIN_ROOT, ...), exported in env and substituted in text.
- *   `shell`: which Windows PowerShell runs powershell/claude-shell forms (default powershell = 5.1).
+ *   `shell`: which Windows PowerShell runs powershell/claude-shell forms; by default
+ *   the one the host picks on this machine (windowsPowerShell).
  *   `payloadFile`: Cursor only, the file its wrapper reads the payload from.
- *   `gitBash`: the Git Bash a Windows host finds. CodeBuddy then runs the
- *   powershell-form command with `bash.exe -c` instead (getShellConfiguration
- *   in @tencent-ai/codebuddy-code 2.188.1, dist/codebuddy.js); Claude Code runs
- *   its shell-form hooks and status line in Git Bash and uses PowerShell only
- *   when Git Bash is missing (code.claude.com/docs/en/hooks, /statusline).
+ *   `gitBash`: the Git Bash a Windows host finds. CodeBuddy and Claude Code then
+ *   run their hooks (Claude also its status line) with `bash.exe -c` instead of
+ *   PowerShell: observed with CodeBuddy Code 2.188.1 and Claude Code 2.1.337 on windows-2025.
  * @returns {{file: string, args: string[], options: {cwd?: string, env: object, windowsHide: true,
  *   windowsVerbatimArguments: boolean, shell: false}}}
  */
-export function hostInvocation(registration, { platform, vars = {}, shell = "powershell", payloadFile, gitBash = "" } = {}) {
+export function hostInvocation(registration, { platform, vars = {}, shell, payloadFile, gitBash = "" } = {}) {
   const env = { ...registration.env, ...vars };
   const cwd = registration.cwd === undefined ? undefined : substitute(registration.cwd, vars);
   const base = { cwd, env, windowsHide: true, windowsVerbatimArguments: false, shell: false };
   const command = substitute(registration.command, vars);
   const args = (registration.args || []).map((arg) => substitute(arg, vars));
   // Windows PowerShell 5.1 exists only on Windows; elsewhere pwsh is the only choice.
-  const powershell = !platform.isWindows ? "pwsh" : shell === "pwsh" ? "pwsh.exe" : "powershell.exe";
+  const powershell = !platform.isWindows ? "pwsh" : windowsPowerShell(registration.host, platform, shell);
   switch (registration.form) {
     case "exec":
     case "process":
@@ -93,8 +109,16 @@ export function hostInvocation(registration, { platform, vars = {}, shell = "pow
       return { file: comSpec, args: ["/d", "/s", "/c", `"${command}"`], options: { ...base, windowsVerbatimArguments: true } };
     }
     case "powershell": {
-      if (platform.isWindows && gitBash && registration.host === "codebuddy") {
-        return { file: gitBash, args: ["-c", command], options: base };
+      if (registration.host === "codebuddy") {
+        // CodeBuddy Code 2.188.1 on windows-2025: every hook gets NODE_OPTIONS="".
+        const options = { ...base, env: { ...env, NODE_OPTIONS: "" } };
+        if (platform.isWindows && gitBash) return { file: gitBash, args: ["-c", command], options };
+        return { file: powershell, args: ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", command], options };
+      }
+      if (registration.host === "codex") {
+        // Observed with codex-cli 0.174.0 on windows-2025: no -NonInteractive, an exit-code suffix.
+        const script = `${command}\nif ($?) { exit 0 }\nif ($LASTEXITCODE) { exit $LASTEXITCODE }\nexit 1`;
+        return { file: powershell, args: ["-NoProfile", "-Command", script], options: base };
       }
       if (registration.host === "cursor") {
         return { file: powershell, args: ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", cursorWrapper(command, payloadFile)], options: base };
@@ -103,10 +127,16 @@ export function hostInvocation(registration, { platform, vars = {}, shell = "pow
     }
     case "claude-shell": {
       if (!platform.isWindows) return { file: "/bin/sh", args: ["-c", command], options: base };
-      if (gitBash) return { file: gitBash, args: ["-c", command], options: base };
-      // Claude Code without Git Bash: PowerShell with -EncodedCommand (UTF-16LE base64).
-      const encoded = Buffer.from(command, "utf16le").toString("base64");
-      return { file: powershell, args: ["-NoProfile", "-NonInteractive", "-EncodedCommand", encoded], options: base };
+      // Observed with Claude Code 2.1.337 on windows-2025. Both ways the plugin root
+      // stays a variable in the text, for the shell to expand from the env.
+      if (gitBash) {
+        // Git Bash gets the root with forward slashes.
+        const slashed = Object.fromEntries(Object.entries(vars).map(([name, value]) => [name, String(value).replace(/\\/gu, "/")]));
+        return { file: gitBash, args: ["-c", registration.command], options: { ...base, env: { ...env, ...slashed } } };
+      }
+      // Without Git Bash: PowerShell reads ${env:CLAUDE_PLUGIN_ROOT}; an exit 2 (block) passes through.
+      const script = `${registration.command.replaceAll("${CLAUDE_PLUGIN_ROOT}", "${env:CLAUDE_PLUGIN_ROOT}")}\n; if (-not $?) { if ($LASTEXITCODE -eq 2) { exit 2 } }`;
+      return { file: powershell, args: ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script], options: base };
     }
     default:
       throw new Error(`Unknown registration form: ${registration.form}`);

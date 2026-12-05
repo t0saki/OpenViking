@@ -454,9 +454,8 @@ export function renderAntigravityPlugin({ os = "linux", root, nodeBin, version, 
 
 /**
  * The shell (or no shell) each host runs a string command through, per OS.
- * POSIX hosts use sh; on win32: Claude PowerShell with -EncodedCommand when Git
- * Bash is absent (https://code.claude.com/docs/en/hooks), Codex PowerShell
- * -Command (codex-rs core/src/shell.rs:34-42), Kimi cmd.exe (it spawns with
+ * POSIX hosts use sh; on win32: Claude PowerShell when Git Bash is absent,
+ * Codex PowerShell (both observed on windows-2025, see installer/host-shell.mjs), Kimi cmd.exe (it spawns with
  * `shell: true`, https://nodejs.org/api/child_process.html#default-windows-shell),
  * Antigravity cmd.exe (https://antigravity.google/docs/changelog.md, CLI 1.5.8),
  * Cursor and TRAE PowerShell, CodeBuddy PowerShell when Git Bash is absent,
