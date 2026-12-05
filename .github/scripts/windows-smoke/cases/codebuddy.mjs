@@ -28,7 +28,7 @@
  */
 
 import { spawn } from "node:child_process";
-import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, openSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const VERSION = process.env.OVSMOKE_CODEBUDDY_VERSION || "2.188.1";
@@ -84,7 +84,8 @@ function hookSpawnsFromLogs(ctx) {
 // The watcher: Windows PowerShell 5.1 polling Win32_Process for our hook scripts.
 // Passed as -EncodedCommand so its own command line never matches the filter.
 const WATCH_SCRIPT = String.raw`
-$ErrorActionPreference = 'SilentlyContinue'
+Write-Output "watcher $PID started; log=$env:OVSMOKE_WATCH_LOG ready=$env:OVSMOKE_WATCH_READY"
+$ErrorActionPreference = 'Continue'
 $log = $env:OVSMOKE_WATCH_LOG; $stop = $env:OVSMOKE_WATCH_STOP
 $utf8 = New-Object Text.UTF8Encoding($false)
 $seen = @{}
@@ -121,13 +122,17 @@ async function startWatcher(ctx) {
   const files = watchFiles(ctx);
   for (const file of [files.stop, files.ready]) { try { rmSync(file, { force: true }); } catch {} }
   const ps = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const out = openSync(path.join(ctx.artifacts, "hook-shell-watch.out.txt"), "a");
+  let state = "starting";
   const child = spawn(ps, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(WATCH_SCRIPT, "utf16le").toString("base64")], {
     env: { ...process.env, OVSMOKE_WATCH_LOG: files.log, OVSMOKE_WATCH_STOP: files.stop, OVSMOKE_WATCH_READY: files.ready },
-    stdio: "ignore", windowsHide: true, detached: true,
+    stdio: ["ignore", out, out], windowsHide: true,
   });
+  child.on("error", (error) => { state = `spawn error: ${error.message}`; });
+  child.on("exit", (code, signal) => { state = `exited ${code} ${signal || ""}`; });
   child.unref();
-  for (let i = 0; i < 100 && !existsSync(files.ready); i += 1) await new Promise((r) => setTimeout(r, 200));
-  ctx.note("hookShellWatcher", existsSync(files.ready) ? "running" : "did not start within 20 s");
+  for (let i = 0; i < 150 && !existsSync(files.ready) && state === "starting"; i += 1) await new Promise((r) => setTimeout(r, 200));
+  ctx.note("hookShellWatcher", existsSync(files.ready) ? `running (pid ${child.pid})` : `not ready: ${state} (pid ${child.pid})`);
 }
 
 function readWatch(ctx) {
