@@ -116,7 +116,27 @@ export default {
     return out;
   },
 
+  afterInstall(ctx, { install }) {
+    // Claude Code >= 2.1.224 is first offered the docs site's URL marketplace. Its archive entry
+    // must be https and not loopback (Claude Code refuses http://127.0.0.1), so here the installer
+    // always takes its directory fallback (~/.openviking/memory-plugin-marketplace): same hooks.json,
+    // another plugin root. Recorded, not checked.
+    ctx.note("claudeMarketplace", /falling back to the archive directory/u.test(install.stdout)
+      ? "directory fallback (URL marketplace refused, expected with a loopback mock)" : "URL marketplace");
+  },
+
   observe(ctx, { turn }) {
+    const warnings = [];
+    for (const line of turn.stdout.split(/\r?\n/u)) {
+      try {
+        const event = JSON.parse(line);
+        if (event.type === "system" && event.subtype === "informational") warnings.push(`${event.level || ""} ${event.tag || ""}: ${event.content}`);
+        if (event.type === "system" && event.subtype === "init") {
+          ctx.note("claudeInit", { powershell_path: event.powershell_path, mcp_servers: event.mcp_servers, plugins: (event.plugins || []).filter((p) => !/builtin/u.test(p.path)) });
+        }
+      } catch {}
+    }
+    ctx.note("claudeInformational", warnings);
     const hookEvents = [];
     for (const line of turn.stdout.split(/\r?\n/u)) {
       try {

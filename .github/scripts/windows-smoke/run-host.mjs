@@ -278,7 +278,8 @@ function turnEnv(extra) {
     OPENVIKING_DEBUG: "1",
     OPENVIKING_DEBUG_LOG: files.hookDebug,
     OVSMOKE_PROBE_LOG: files.probe,
-    NODE_OPTIONS: `--require "${path.join(HERE, "hook-probe.cjs")}"`,
+    // Forward slashes: NODE_OPTIONS reads a backslash inside quotes as an escape.
+    NODE_OPTIONS: `--require "${path.join(HERE, "hook-probe.cjs").replaceAll("\\", "/")}"`,
     ...extra,
   });
 }
@@ -317,7 +318,7 @@ try {
   for (const [label, file] of Object.entries(hostCase.writtenFiles?.(ctx) || {})) collect(file, `after-install/${label}`);
   collect(path.join(profile, ".openviking"), "after-install/openviking-home");
 
-  if (hostCase.afterInstall) await hostCase.afterInstall(ctx);
+  if (hostCase.afterInstall) await hostCase.afterInstall(ctx, { install });
 
   step("one headless turn against the mock model");
   const ovBefore = readJsonl(files.ovLog).length;
