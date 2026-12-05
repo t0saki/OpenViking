@@ -29,7 +29,7 @@ irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1 | iex
 
 :::
 
-Codex installs from a git repository published with each OpenViking release and keeps remote update support. TraeCode CLI 2.0 accepts this Codex-format plugin directly: select **TraeCode CLI 2.0** when the installer asks which harnesses to install, and launch it with `trae-cli`.
+Codex installs from a git repository published with each OpenViking release and keeps remote update support. On Windows without Git, it installs from the downloaded bundle instead; re-run the installer to update it. TraeCode CLI 2.0 accepts this Codex-format plugin directly: select **TraeCode CLI 2.0** when the installer asks which harnesses to install, and launch it with `trae-cli`.
 
 ### First launch: trust the hooks
 
