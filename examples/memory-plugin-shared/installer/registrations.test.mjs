@@ -1,8 +1,8 @@
 /**
- * Registration goldens: what the installer writes for every host on linux,
- * darwin and win32, for a home with a space, an apostrophe and CJK.
+ * Registration goldens: what the installer writes for every host on linux and
+ * win32, for a home with a space, an apostrophe and CJK.
  *
- * The linux/darwin goldens were generated from main's renderer before the
+ * The linux goldens were generated from main's renderer before the
  * win32 branch existed, so a diff there is a POSIX regression. Regenerate with
  * UPDATE_GOLDENS=1 only for an intended change, and read the diff.
  */
