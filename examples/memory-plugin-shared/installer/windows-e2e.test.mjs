@@ -40,7 +40,8 @@ const EXAMPLES = path.resolve(HERE, "..", "..");
 const IS_WINDOWS = process.platform === "win32";
 const SKIP = IS_WINDOWS || process.env.OPENVIKING_E2E_ANY_OS === "1"
   ? false : "win32 only: the engine end to end on a real Windows disk";
-const TARGET = IS_WINDOWS ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
+// The goldens hold win32 and linux; the opt-in POSIX run checks against linux.
+const TARGET = IS_WINDOWS ? "win32" : "linux";
 const PROFILE_NAME = "Jane O'Doe 张三";
 
 // Every agent install.ps1 installs, and the OpenViking CLI.
