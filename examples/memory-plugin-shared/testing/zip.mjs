@@ -1,7 +1,8 @@
 /**
- * A small zip writer for test fixtures, so a staged release bundle does not
- * need the `zip` program: neither Windows runners nor every Linux machine
- * have it, and `unzip`/`tar.exe` read what this writes.
+ * A small zip writer for test fixtures and for installer.zip
+ * (.github/scripts/build-installer-zip.mjs), so neither needs the `zip`
+ * program: neither Windows runners nor every Linux machine have it, and
+ * `unzip`/`tar.exe` read what this writes.
  *
  * Entries are written in sorted order with a fixed timestamp, so the same tree
  * always gives the same bytes. Unix modes travel in the external attributes
@@ -13,9 +14,9 @@ import { lstatSync, readdirSync, readFileSync, readlinkSync, writeFileSync } fro
 import { join, posix, relative, sep } from "node:path";
 import { crc32, deflateRawSync } from "node:zlib";
 
-// 1980-01-01 00:00, the earliest time a DOS date can hold.
+// 2000-01-01 00:00 in MS-DOS form (ZIP_STAMP in build-plugin-downloads.sh).
 const DOS_TIME = 0;
-const DOS_DATE = (0 << 9) | (1 << 5) | 1;
+const DOS_DATE = ((2000 - 1980) << 9) | (1 << 5) | 1;
 
 function entriesUnder(base, dir, out) {
   const names = readdirSync(dir).sort();
@@ -44,7 +45,11 @@ function entriesUnder(base, dir, out) {
 export function writeZip(outFile, base, top = "") {
   const entries = top ? [{ name: `${top}/`, data: Buffer.alloc(0), mode: 0o040755 }] : [];
   entriesUnder(base, top ? join(base, top) : base, entries);
+  writeFileSync(outFile, zipBytes(entries));
+}
 
+/** The zip of `entries` ({name, data, mode}; names of directories end in `/`), in the order given. */
+export function zipBytes(entries) {
   const locals = [];
   const centrals = [];
   let offset = 0;
@@ -96,12 +101,12 @@ export function writeZip(outFile, base, top = "") {
   }
 
   const centralSize = centrals.reduce((sum, part) => sum + part.length, 0);
-  if (entries.length > 0xffff || offset > 0xffffffff) throw new Error(`${outFile}: too large for a zip without zip64`);
+  if (entries.length > 0xffff || offset > 0xffffffff) throw new Error("too large for a zip without zip64");
   const end = Buffer.alloc(22);
   end.writeUInt32LE(0x06054b50, 0);
   end.writeUInt16LE(entries.length, 8);
   end.writeUInt16LE(entries.length, 10);
   end.writeUInt32LE(centralSize, 12);
   end.writeUInt32LE(offset, 16);
-  writeFileSync(outFile, Buffer.concat([...locals, ...centrals, end]));
+  return Buffer.concat([...locals, ...centrals, end]);
 }

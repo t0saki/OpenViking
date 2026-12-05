@@ -32,6 +32,7 @@ import zlib from "node:zlib";
 
 import { FLAGS, VERSION_FLOORS } from "./catalog.mjs";
 import { ENGINE_MARKER, ENTRY, ZIP_TOP_DIR, engineRoot, listEngineFiles, markerContent } from "./layout.mjs";
+import { zipBytes } from "../testing/zip.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SHARED = path.resolve(HERE, "..");
@@ -167,7 +168,7 @@ function readZip(bytes) {
     const dataAt = localAt + 30 + bytes.readUInt16LE(localAt + 26) + bytes.readUInt16LE(localAt + 28);
     const packed = bytes.subarray(dataAt, dataAt + packedSize);
     const data = method === 8 ? zlib.inflateRawSync(packed) : Buffer.from(packed);
-    assert.equal(zipTool.crc32(data), crc, `crc of ${name}`);
+    assert.equal(zlib.crc32(data), crc, `crc of ${name}`);
     out.push({ name, data, mode });
     at += 46 + nameLength + extraLength + commentLength;
   }
@@ -192,8 +193,9 @@ function zipOf(files) {
     const parts = name.split("/");
     for (let i = 1; i < parts.length; i += 1) dirs.add(`${parts.slice(0, i).join("/")}/`);
   }
-  const entries = [...[...dirs].map((name) => ({ name })), ...Object.entries(files).map(([name, data]) => ({ name, data: Buffer.from(data) }))];
-  return zipTool.zipBytes(entries.sort((a, b) => (a.name < b.name ? -1 : 1)));
+  const entries = [...[...dirs].map((name) => ({ name, data: Buffer.alloc(0), mode: 0o40755 })),
+    ...Object.entries(files).map(([name, data]) => ({ name, data: Buffer.from(data), mode: 0o100644 }))];
+  return zipBytes(entries.sort((a, b) => (a.name < b.name ? -1 : 1)));
 }
 
 // ---------------------------------------------------------------------------
