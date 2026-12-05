@@ -4,6 +4,7 @@
     { "id": "opencode", "git": ["hidden", "present"], "powershell": ["5.1", "7"] },
     { "id": "pi", "git": ["hidden", "present"], "powershell": ["5.1", "7"] },
     { "id": "codebuddy", "git": ["hidden", "present"], "powershell": ["5.1", "7"] },
-    { "id": "copilot", "git": ["hidden", "present"], "powershell": ["5.1", "7"] }
+    { "id": "copilot", "git": ["hidden", "present"], "powershell": ["5.1", "7"] },
+    { "id": "kimicode", "git": ["present"], "powershell": ["5.1", "7"] }
   ]
 }
