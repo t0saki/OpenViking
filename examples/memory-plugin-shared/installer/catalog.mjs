@@ -74,42 +74,6 @@ export const FLAGS = Object.freeze([
 ]);
 
 /**
- * Env vars the installer reads, beyond the flag equivalents above
- * (install.sh's usage, "Environment:"). `posix`: install.sh reads it too; `win32`: launcher/engine only.
- */
-export const ENV_VARS = Object.freeze({
-  OPENVIKING_HOME: { posix: true },
-  OPENVIKING_CLI_CONFIG_FILE: { posix: true },
-  OPENVIKING_DSH_DESKTOP_CLI: { posix: true },
-  DSH_HOME: { posix: true },
-  COPILOT_HOME: { posix: true },
-  OPENVIKING_DOWNLOAD_BASE: { posix: true },
-  OPENVIKING_TOS_BASE: { posix: true },
-  OPENVIKING_MARKETPLACE_ARCHIVE_URL: { posix: true },
-  OPENVIKING_CLAUDE_MARKETPLACE_URL: { posix: true },
-  OPENVIKING_CODEX_TOS_GIT_URL: { posix: true },
-  OPENVIKING_INSTALL_SITE: { posix: true },
-  OPENVIKING_SKIP_VERSION_CHECK: { posix: true },
-  OPENVIKING_INSTALLER_REEXEC: { posix: true },
-  OPENVIKING_MARKETPLACE_NAME: { posix: true },
-  CODEX_HOME: { posix: true },
-  CODEX_CONFIG_FILE: { posix: true },
-  CLAUDE_CONFIG_DIR: { posix: true },
-  TRAE_HOME: { posix: true },
-  TRAECLI_HOME: { posix: true },
-  KIMI_CODE_HOME: { posix: true },
-  QODER_CONFIG_DIR: { posix: true },
-  QODERCN_CONFIG_DIR: { posix: true },
-  // Windows launcher → engine: the argument list, how this run installed
-  // Node.js (summary.mjs), the language the launcher spoke (i18n.mjs), and
-  // the PATH a restarted agent gets (install.mjs checkPathNode).
-  OPENVIKING_INSTALL_ARGV: { win32: true },
-  OPENVIKING_NODE_SOURCE: { win32: true },
-  OPENVIKING_LANG_DETECTED: { win32: true },
-  OPENVIKING_AGENT_PATH: { win32: true },
-});
-
-/**
  * One entry per harness id install.sh accepts, in install order
  * (install.sh:4348-4380). Fields:
  *  - id, label: harness id and display name (install.sh:922-943; same in en and zh)
@@ -359,15 +323,6 @@ export const ALIASES = Object.freeze({
 export const UNINSTALL_IDS = Object.freeze([
   "cursor", "trae", "trae-cn", "trae-cli", "zcode", "kimicode", "codebuddy", "qoder", "antigravity", "copilot",
 ]);
-
-/** Every id --harness accepts, in install.sh's usage order (install.sh:249). */
-export const ACCEPTED_HARNESS_IDS = Object.freeze([
-  "claude", "codex", "cursor", "trae", "trae-cn", "trae-cli", "zcode", "kimicode", "codebuddy", "qoder",
-  "antigravity", "copilot", "opencode", "pi", "dsh", "dsh-desktop", "cli",
-]);
-
-/** Install order: HARNESSES is listed in it. */
-export const INSTALL_ORDER = Object.freeze(HARNESSES.map((h) => h.id));
 
 /** Picker row order (install.sh:1292-1348). */
 export const MENU_ORDER = Object.freeze([...HARNESSES].sort((a, b) => a.menuOrder - b.menuOrder).map((h) => h.id));
