@@ -80,7 +80,7 @@ const AGENTS = [
 describe("install.sh / engine parity", { skip: posixOnly, concurrency }, () => {
   for (const agent of AGENTS) {
     test(`agent: ${agent.id}`, async () => {
-      await both({
+      const { runs } = await both({
         title: `agent ${agent.id}`,
         fakes: agent.fakes,
         snapshotAfter: "each",
@@ -90,6 +90,7 @@ describe("install.sh / engine parity", { skip: posixOnly, concurrency }, () => {
           { args: ["--harness", agent.id, "--uninstall", "--yes"] },
         ],
       });
+      assert.deepEqual(runs.engine.statuses, [0, 0, 0]);
     });
   }
 
