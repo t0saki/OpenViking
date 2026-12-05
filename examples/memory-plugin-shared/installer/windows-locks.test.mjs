@@ -7,7 +7,7 @@
  *   rename writeFileAtomic makes; the retry waits it out, or gives up with
  *   one of the codes it retries;
  * - a directory some process has as its working directory refuses
- *   replaceDir, which reports BusyDirectoryError and leaves the old tree;
+ *   ctx.swapDir, which reports BusyDirectoryError and leaves the old tree;
  * - restrictToUser leaves the current user's SID with FullControl, no
  *   inherited entry and no other user (Windows' root, SYSTEM and
  *   Administrators, may keep an explicit entry, as chmod 600 leaves root).
@@ -23,7 +23,7 @@ import { join } from "node:path";
 import { rm } from "node:fs/promises";
 import test from "node:test";
 
-import { BusyDirectoryError, replaceDir } from "./hosts/opencode.mjs";
+import { BusyDirectoryError, createContext } from "./context.mjs";
 import { createPlatform, writeFileAtomic } from "./platform.mjs";
 
 const SKIP = process.platform !== "win32" && "win32 only: real Windows file locks and ACLs";
@@ -114,7 +114,7 @@ test("writeFileAtomic gives up on a file held past its budget with a retried cod
   assert.equal(readFileSync(target, "utf8"), "{\"old\":true}\n");
 });
 
-test("replaceDir on a directory a running process has as its cwd is a BusyDirectoryError and keeps the old tree", { skip: SKIP }, async (t) => {
+test("swapDir on a directory a running process has as its cwd is a BusyDirectoryError and keeps the old tree", { skip: SKIP }, async (t) => {
   const dir = profileDir(t);
   const dest = join(dir, "plugins", "openviking");
   const staged = join(dir, "openviking.staged");
@@ -127,9 +127,10 @@ test("replaceDir on a directory a running process has as its cwd is a BusyDirect
   // An agent started from inside the plugin's tree.
   const holder = await startHolder(process.execPath, ["-e", "console.log('ready'); setTimeout(() => {}, 60000)"],
     { cwd: join(dest, "lib") });
-  const ctx = { confirmed: true, platform: createPlatform() };
+  const ctx = createContext({ platform: createPlatform() });
+  ctx.confirm();
   try {
-    assert.throws(() => replaceDir(ctx, staged, dest, { aside }),
+    assert.throws(() => ctx.swapDir(staged, dest, { aside }),
       (error) => (error instanceof BusyDirectoryError && error.dir === dest)
         || assert.fail(`not a BusyDirectoryError: ${error.code} ${error.message}`));
   } finally {
@@ -141,7 +142,7 @@ test("replaceDir on a directory a running process has as its cwd is a BusyDirect
   assert.equal(readFileSync(join(staged, "index.mjs"), "utf8"), "new", "the staged tree is still there to retry with");
   assert.ok(!existsSync(aside));
   // With the process gone the same call goes through.
-  replaceDir(ctx, staged, dest, { aside });
+  ctx.swapDir(staged, dest, { aside });
   assert.equal(readFileSync(join(dest, "index.mjs"), "utf8"), "new");
   assert.ok(!existsSync(join(dest, "lib")));
 });

@@ -181,9 +181,9 @@ export async function installMarketplaceHost(ctx, { host, clis, qoderExec = true
   const bundleRoot = await ctx.bundle.ensure();
   const staged = await stageMarketplace(ctx, { host, label, bundleRoot, finalPluginRoot: final.pluginRoot, qoderExec });
   if (!staged) return { status: "failed", fatal: true };
-  ctx.remove(final.integration);
-  ctx.mkdir(final.integration);
-  ctx.swapDir(staged, final.marketplace);
+  // Built beside the integration and swapped in whole, which also drops stale content (install.sh's rm -rf).
+  ctx.swapDir(staged, path.join(`${final.integration}.tmp`, "marketplace"));
+  ctx.swapDir(`${final.integration}.tmp`, final.integration);
   const marketplace = final.marketplace;
   for (const cli of clis) {
     // Quoted on win32 so the line survives a paste into PowerShell with a spaced

@@ -21,7 +21,6 @@ import {
   quitAndRerun,
   removeDir,
   removeHint,
-  replaceDir,
   uninstallCommand,
 } from "./opencode.mjs";
 
@@ -189,16 +188,6 @@ function busyFs(failOn) {
   return { fsImpl, calls };
 }
 
-test("replaceDir: a held win32 directory is a BusyDirectoryError and nothing was changed", () => {
-  const ctx = winContext();
-  const dest = `${WIN_HOME}\\.config\\opencode\\plugins\\openviking`;
-  const { fsImpl, calls } = busyFs(dest);
-  assert.throws(() => replaceDir(ctx, "C:\\staged", dest, { aside: "C:\\aside", fsImpl }), (error) => error instanceof BusyDirectoryError && error.dir === dest);
-  // Only the (absent) aside was cleared and the rename refused; the plugin was never deleted.
-  assert.deepEqual(calls.filter(([op]) => op === "rm"), [["rm", "C:\\aside"]]);
-  assert.equal(calls.filter(([op]) => op === "rename").every(([, from]) => from === dest), true);
-});
-
 test("dev mode: a held plugin directory is reported busy and nothing in it is deleted", () => {
   const ctx = winContext();
   const dest = `${WIN_HOME}\\.config\\opencode\\plugins\\openviking`;
@@ -210,15 +199,8 @@ test("dev mode: a held plugin directory is reported busy and nothing in it is de
   assert.equal(quitAndRerun(ctx, "OpenCode", dest), "OpenCode is using ~\\.config\\opencode\\plugins\\openviking. Quit OpenCode and run the installer again.");
 });
 
-test("replaceDir: when the new tree cannot move in, the old one comes back", () => {
-  const ctx = winContext();
-  const { fsImpl, calls } = busyFs("C:\\staged");
-  assert.throws(() => replaceDir(ctx, "C:\\staged", "C:\\dest", { aside: "C:\\aside", fsImpl }), BusyDirectoryError);
-  assert.deepEqual(calls.at(-1), ["rename", "C:\\aside", "C:\\dest"]);
-});
-
-test("replaceDir/removeDir refuse before confirm and work on a real tree", (t) => {
-  assert.throws(() => replaceDir(winContext({ confirmed: false }), "a", "b", { aside: "c" }), WriteBeforeConfirmError);
+test("swapDir/removeDir refuse before confirm and work on a real tree", (t) => {
+  assert.throws(() => winContext({ confirmed: false }).swapDir("a", "b", { aside: "c" }), WriteBeforeConfirmError);
   const dir = mkdtempSync(path.join(tmpdir(), "ov-replace-"));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   const ctx = createContext({ platform: createPlatform({ env: { HOME: dir } }), io: quiet });
@@ -227,10 +209,10 @@ test("replaceDir/removeDir refuse before confirm and work on a real tree", (t) =
   const staged = path.join(dir, "staged");
   mkdirSync(staged);
   writeFileSync(path.join(staged, "new"), "1");
-  assert.equal(replaceDir(ctx, staged, dest, { aside: path.join(dir, "aside") }), null);
+  assert.equal(ctx.swapDir(staged, dest, { aside: path.join(dir, "aside") }), null);
   mkdirSync(staged);
   writeFileSync(path.join(staged, "newer"), "2");
-  replaceDir(ctx, staged, dest, { aside: path.join(dir, "aside") });
+  ctx.swapDir(staged, dest, { aside: path.join(dir, "aside") });
   assert.deepEqual(readdirSync(dir), ["dest"]);
   assert.deepEqual(readdirSync(dest), ["newer"]);
   assert.equal(removeDir(ctx, dest, { aside: path.join(dir, "gone") }), true);

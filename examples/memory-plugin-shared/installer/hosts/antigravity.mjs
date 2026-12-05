@@ -30,7 +30,6 @@ import {
   nodeCommandHint,
   quitAndRerun,
   removeDir,
-  replaceDir,
   rerunText,
   sharedSteps,
   uninstallCommand,
@@ -240,7 +239,7 @@ export function createAntigravityHost({ assembleAgentIntegration = sharedSteps.a
       ctx.copyDir(p.join(root, "skills"), p.join(staged, "skills"));
       if (!userHasServer) ctx.writeJson(p.join(staged, "mcp_config.json"), rendered.mcp, { mode: 0o600 });
       try {
-        replaceDir(ctx, staged, pluginDir, { aside: p.join(configDir, `.${PLUGIN_ID}.${process.pid}.previous`) });
+        ctx.swapDir(staged, pluginDir, { aside: p.join(configDir, `.${PLUGIN_ID}.${process.pid}.previous`) });
       } catch (error) {
         ctx.remove(staged);
         if (!(error instanceof BusyDirectoryError)) throw error;
