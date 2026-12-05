@@ -81,31 +81,39 @@ function hookSpawnsFromLogs(ctx) {
   return { spawns: out, sessionEnd };
 }
 
-// The watcher: Windows PowerShell 5.1 subscribed to Win32_ProcessStartTrace (kernel process-start
-// events, none missed; the runner is elevated). Each start of node/pwsh/powershell/bash is written
-// with its parent pid and, read right away, its command line (a very short process may be gone by
-// then; its shell, which outlives it, is not). Passed as -EncodedCommand.
+// The watcher, in Windows PowerShell 5.1, writes two kinds of rows:
+//  - kind "start": every start of node/pwsh/powershell/bash/sh/cmd from Win32_ProcessStartTrace
+//    (kernel process-start events: none missed, the runner is elevated), with its parent pid. WMI
+//    hands them over in batches about a second late, so most command lines are gone by then.
+//  - kind "poll": a Win32_Process poll every ~60 ms for command lines naming our hook scripts, with
+//    the parent's command line (best effort: a short hook can fall between two polls).
+// Passed as -EncodedCommand so its own command line never matches the poll.
 const WATCH_SCRIPT = String.raw`
 Write-Output "watcher $PID started"
 $ErrorActionPreference = 'Continue'
 $log = $env:OVSMOKE_WATCH_LOG; $stop = $env:OVSMOKE_WATCH_STOP
 $utf8 = New-Object Text.UTF8Encoding($false)
+function Out-Row($row) { [IO.File]::AppendAllText($log, (($row | ConvertTo-Json -Compress -Depth 3) + [Environment]::NewLine), $utf8) }
 $names = @('node.exe', 'pwsh.exe', 'powershell.exe', 'bash.exe', 'sh.exe', 'cmd.exe')
-Register-CimIndicationEvent -ClassName Win32_ProcessStartTrace -SourceIdentifier ovStart -ErrorAction Stop
+try { Register-CimIndicationEvent -ClassName Win32_ProcessStartTrace -SourceIdentifier ovStart -ErrorAction Stop } catch { Write-Output "no start trace: $_" }
+$seen = @{}
 $deadline = (Get-Date).AddMinutes(6)
 [IO.File]::WriteAllText($env:OVSMOKE_WATCH_READY, 'ready', $utf8)
 while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $stop)) {
-  $e = Wait-Event -SourceIdentifier ovStart -Timeout 1
-  if (-not $e) { continue }
-  Remove-Event -EventIdentifier $e.EventIdentifier
-  $t = $e.SourceEventArgs.NewEvent
-  if ($names -notcontains $t.ProcessName.ToLower()) { continue }
-  $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($t.ProcessID)"
-  $row = [ordered]@{
-    ts = $e.TimeGenerated.ToString('o'); pid = [int]$t.ProcessID; name = $t.ProcessName; ppid = [int]$t.ParentProcessID
-    commandLine = $proc.CommandLine; executable = $proc.ExecutablePath
+  foreach ($e in @(Get-Event -SourceIdentifier ovStart -ErrorAction SilentlyContinue)) {
+    Remove-Event -EventIdentifier $e.EventIdentifier
+    $t = $e.SourceEventArgs.NewEvent
+    if ($names -notcontains $t.ProcessName.ToLower()) { continue }
+    Out-Row ([ordered]@{ kind = 'start'; ts = $e.TimeGenerated.ToString('o'); pid = [int]$t.ProcessID; name = $t.ProcessName; ppid = [int]$t.ParentProcessID })
   }
-  [IO.File]::AppendAllText($log, (($row | ConvertTo-Json -Compress -Depth 3) + [Environment]::NewLine), $utf8)
+  foreach ($p in @(Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%hook.mjs%' OR CommandLine LIKE '%uri-guard.mjs%'")) {
+    if ($seen.ContainsKey($p.ProcessId)) { continue }
+    $seen[$p.ProcessId] = 1
+    $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)"
+    Out-Row ([ordered]@{ kind = 'poll'; ts = (Get-Date).ToString('o'); pid = [int]$p.ProcessId; name = $p.Name; ppid = [int]$p.ParentProcessId
+      commandLine = $p.CommandLine; parentName = $parent.Name; parentCommandLine = $parent.CommandLine })
+  }
+  Start-Sleep -Milliseconds 60
 }
 `;
 
@@ -256,24 +264,31 @@ export default {
     if (ctx.isWindows) {
       try { writeFileSync(watchFiles(ctx).stop, "stop"); } catch {}
       const rows = readWatch(ctx).filter((w) => w.pid);
-      const byPid = new Map(rows.map((w) => [w.pid, w]));
-      // A hook is `node "...hook.mjs" <event> codebuddy` (or uri-guard.mjs): known from its own command
-      // line or, when it was gone before the read, from its shell's. The detached capture worker is
-      // `node.exe "...\hook.mjs"` with nothing after it.
-      const HOOK = /(hook|uri-guard)\.mjs\\?"?\s+[a-z]/u;
-      const hooks = rows.filter((w) => /^node\.exe$/iu.test(w.name)
-        && (HOOK.test(String(w.commandLine || "")) || (!w.commandLine && HOOK.test(String(byPid.get(w.ppid)?.commandLine || "")))));
-      const describe = (w) => {
-        const shell = byPid.get(w.ppid);
-        const grand = shell && byPid.get(shell.ppid);
-        return { hook: w.commandLine || "(gone before read)", parent: shell ? `${shell.name}: ${shell.commandLine || shell.executable || "(gone)"}` : `pid ${w.ppid} (started before the watcher?)`,
-          grandparent: grand ? `${grand.name}: ${String(grand.commandLine || "").slice(0, 300)}` : "" };
-      };
-      ctx.note("hookShellWatch", hooks.map(describe));
-      ctx.note("hookWorkersSeen", rows.filter((w) => /^node\.exe$/iu.test(w.name) && /hook\.mjs"?\s*$/u.test(String(w.commandLine || ""))).map((w) => `${w.commandLine} <- ${byPid.get(w.ppid)?.name || w.ppid}`));
+      const starts = rows.filter((w) => w.kind === "start");
+      const polls = rows.filter((w) => w.kind === "poll");
+      const name = new Map(starts.map((w) => [w.pid, w.name]));
+      const ppid = new Map(starts.map((w) => [w.pid, w.ppid]));
+      // The agent: the first node.exe the driver (this process) started after the watcher, i.e. the turn.
+      const agentPid = starts.find((w) => /^node\.exe$/iu.test(w.name) && w.ppid === (ctx.driverPid ?? process.pid))?.pid;
+      // A hook process: a node.exe whose chain up to the agent is shells only (Git Bash is
+      // bin\bash.exe -> usr\bin\bash.exe). The capture worker's parent is node, so it is not one.
+      const isShell = (pid) => /^(pwsh|powershell|bash|sh)\.exe$/iu.test(String(name.get(pid)));
+      const hooks = starts.filter((w) => {
+        if (!/^node\.exe$/iu.test(w.name) || !isShell(w.ppid)) return false;
+        for (let pid = w.ppid, i = 0; i < 4 && pid !== undefined; pid = ppid.get(pid), i += 1) {
+          if (ppid.get(pid) === agentPid) return true;
+          if (!isShell(ppid.get(pid))) return false;
+        }
+        return false;
+      });
+      const chain = (w) => { const out = []; for (let pid = w.pid, i = 0; i < 5 && pid !== undefined && pid !== agentPid; pid = ppid.get(pid), i += 1) out.push(`${name.get(pid) || "?"}(${pid})`); return `${out.join(" <- ")} <- agent(${agentPid})`; };
+      ctx.note("hookProcessTree", hooks.map(chain));
+      ctx.note("hookShellWatch", polls.map((w) => ({ hook: w.commandLine, parent: `${w.parentName}: ${w.parentCommandLine}` })));
       const parent = process.env.OVSMOKE_GIT === "present" ? /^bash\.exe$/iu : noPwsh(ctx) ? /^powershell\.exe$/iu : /^pwsh\.exe$/iu;
-      ctx.check(`watcher: every hook node process was started by ${parent}`, hooks.length >= 3 && hooks.every((w) => parent.test(String(byPid.get(w.ppid)?.name))),
-        hooks.map((w) => JSON.stringify(describe(w))).join("\n") || `the watcher saw no hook process (${rows.length} process starts logged)`);
+      ctx.check(`process-start events: every hook node process was started by ${parent}`, hooks.length >= 3 && hooks.every((w) => parent.test(String(name.get(w.ppid)))),
+        hooks.map(chain).join("\n") || `no hook process among ${starts.length} process starts (agent pid ${agentPid})`);
+      const polledBad = polls.filter((w) => /(hook|uri-guard)\.mjs"?\s+[a-z]/u.test(String(w.commandLine)) && w.parentName && !parent.test(String(w.parentName)));
+      ctx.check("polled hook command lines: no hook under another shell", polledBad.length === 0, polledBad.map((w) => `${w.parentName}: ${w.parentCommandLine}`).join("\n"));
     }
     const events = streamEvents(turn.stdout);
     ctx.note("codebuddyEventTypes", [...new Set(events.map((e) => `${e.type}${e.subtype ? `/${e.subtype}` : ""}`))]);
