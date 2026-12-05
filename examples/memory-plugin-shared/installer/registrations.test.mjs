@@ -299,9 +299,20 @@ test("hostInvocation builds each host's process", () => {
     ["C:\\Windows\\system32\\cmd.exe", ["/d", "/s", "/c", "\"node ./scripts/hook.mjs stop kimicode\""], "C:\\p", true]);
   const claude = hostInvocation({ form: "claude-shell", command: 'node "${CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs" Stop claude-code' },
     { platform, vars: { CLAUDE_PLUGIN_ROOT: "C:\\Users\\张三\\p" }, shell: "pwsh" });
-  assert.equal(claude.file, "pwsh.exe");
-  assert.equal(Buffer.from(claude.args.at(-1), "base64").toString("utf16le"), 'node "C:\\Users\\张三\\p/scripts/hook.mjs" Stop claude-code');
+  // Claude Code 2.1.337 without Git Bash: the root stays in the env, an exit 2 passes through.
+  assert.deepEqual([claude.file, claude.args], ["pwsh.exe", ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command",
+    'node "${env:CLAUDE_PLUGIN_ROOT}/scripts/hook.mjs" Stop claude-code\n; if (-not $?) { if ($LASTEXITCODE -eq 2) { exit 2 } }']]);
   assert.equal(claude.options.env.CLAUDE_PLUGIN_ROOT, "C:\\Users\\张三\\p");
+  // pwsh on PATH first for Claude, Codex and CodeBuddy; Codex also tries its fixed path.
+  const pwshOn = { ...platform, which: (name) => (name === "pwsh" ? "C:\\pwsh\\pwsh.exe" : null) };
+  assert.equal(hostInvocation({ host: "claude", form: "claude-shell", command: "x" }, { platform: pwshOn }).file, "pwsh.exe");
+  assert.equal(hostInvocation({ host: "trae", form: "powershell", command: "x" }, { platform: pwshOn }).file, "powershell.exe");
+  const fixed = { ...platform, which: () => null, probe: { isFile: (file) => file === "C:\\Program Files\\PowerShell\\7\\pwsh.exe" } };
+  const codex = hostInvocation({ host: "codex", form: "powershell", command: 'node "${PLUGIN_ROOT}/x.mjs" stop codex' },
+    { platform: fixed, vars: { PLUGIN_ROOT: "C:\\c" } });
+  assert.deepEqual([codex.file, codex.args], ["C:\\Program Files\\PowerShell\\7\\pwsh.exe", ["-NoProfile", "-Command",
+    'node "C:\\c/x.mjs" stop codex\nif ($?) { exit 0 }\nif ($LASTEXITCODE) { exit $LASTEXITCODE }\nexit 1']]);
+  assert.equal(hostInvocation({ host: "codebuddy", form: "powershell", command: "x" }, { platform: fixed }).file, "powershell.exe");
   const exec = hostInvocation({ form: "exec", command: "node", args: ["${QODER_PLUGIN_ROOT}/a.mjs", "stop"], cwd: "${QODER_PLUGIN_ROOT}" },
     { platform, vars: { QODER_PLUGIN_ROOT: "C:\\q" } });
   assert.deepEqual([exec.file, exec.args, exec.options.cwd], ["node", ["C:\\q/a.mjs", "stop"], "C:\\q"]);
@@ -317,14 +328,20 @@ test("hostInvocation builds each host's process", () => {
   // CodeBuddy with Git Bash runs the same command through bash.exe -c; other hosts keep PowerShell.
   const bash = "C:\\Program Files\\Git\\bin\\bash.exe";
   const codebuddy = hostInvocation({ host: "codebuddy", form: "powershell", command: 'node "C:/p/x.mjs" stop' }, { platform, gitBash: bash });
-  assert.deepEqual([codebuddy.file, codebuddy.args], [bash, ["-c", 'node "C:/p/x.mjs" stop']]);
+  assert.deepEqual([codebuddy.file, codebuddy.args, codebuddy.options.env.NODE_OPTIONS], [bash, ["-c", 'node "C:/p/x.mjs" stop'], ""]);
   const qoder = hostInvocation({ host: "qoder", form: "powershell", command: "x" }, { platform, gitBash: bash });
   assert.equal(qoder.file, "powershell.exe");
-  assert.equal(hostInvocation({ host: "codebuddy", form: "powershell", command: "x" }, { platform }).file, "powershell.exe");
+  const codebuddyPs = hostInvocation({ host: "codebuddy", form: "powershell", command: "x" }, { platform });
+  assert.deepEqual([codebuddyPs.file, codebuddyPs.args, codebuddyPs.options.env.NODE_OPTIONS],
+    ["powershell.exe", ["-NoProfile", "-NonInteractive", "-WindowStyle", "Hidden", "-Command", "x"], ""]);
   // Claude Code with Git Bash runs its shell form (hooks, status line) there too.
   const statusline = 'node "C:/Users/张三/.openviking/agent-integrations/claude-code/statusline-launch.mjs"';
   const claudeBash = hostInvocation({ host: "claude", form: "claude-shell", command: statusline }, { platform, gitBash: bash });
   assert.deepEqual([claudeBash.file, claudeBash.args], [bash, ["-c", statusline]]);
+  // ... leaving the root for bash to expand, given with forward slashes.
+  const hookBash = hostInvocation({ host: "claude", form: "claude-shell", command: 'node "${CLAUDE_PLUGIN_ROOT}/h.mjs"' },
+    { platform, gitBash: bash, vars: { CLAUDE_PLUGIN_ROOT: "C:\\Users\\张三\\p" } });
+  assert.deepEqual([hookBash.args, hookBash.options.env.CLAUDE_PLUGIN_ROOT], [["-c", 'node "${CLAUDE_PLUGIN_ROOT}/h.mjs"'], "C:/Users/张三/p"]);
 });
 
 // ---------------------------------------------------------------------------
