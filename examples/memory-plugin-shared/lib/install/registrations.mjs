@@ -597,7 +597,7 @@ export function renderHost(options) {
     const files = { hooks: hooksFile, mcp: mcpFile };
     if (host === "zcode") files.config = mergeZcode({}, hooksFile, mcpFile).config;
     return { files, registrations: [
-      ...hookRegistrations(hooks, { host, client: clientId, os }),
+      ...hookRegistrations(hooksFile.hooks, { host, client: clientId, os }),
       ...mcpRegistration(server, { host, client: clientId }),
     ] };
   }

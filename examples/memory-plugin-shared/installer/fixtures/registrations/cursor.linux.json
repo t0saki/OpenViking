@@ -127,16 +127,6 @@
       "host": "cursor",
       "client": "cursor",
       "role": "hook",
-      "event": "postToolUse",
-      "matcher": "^(?!MCP:)",
-      "form": "sh",
-      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' postToolUse cursor # openviking-memory",
-      "timeoutMs": 10000
-    },
-    {
-      "host": "cursor",
-      "client": "cursor",
-      "role": "hook",
       "event": "postToolUseFailure",
       "matcher": "^(?!MCP:)",
       "form": "sh",
