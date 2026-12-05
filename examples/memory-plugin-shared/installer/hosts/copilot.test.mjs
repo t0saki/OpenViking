@@ -279,7 +279,7 @@ test("win32: next steps are PowerShell commands that keep the profile name out o
     assert.equal(step.next, "start a new Copilot session");
     assert.equal(step.verify, 'node "$env:USERPROFILE\\.openviking\\agent-integrations\\copilot\\scripts\\ov-memory-doctor.mjs"');
     assert.equal(step.uninstall,
-      'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness copilot');
+      '& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness copilot');
   }
 });
 

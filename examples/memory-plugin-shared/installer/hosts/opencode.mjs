@@ -150,10 +150,7 @@ export function removeHint(ctx, files) {
   return `rm -rf ${files.map((file) => ctx.platform.shortPath(file)).join(" ")}`;
 }
 
-/**
- * The uninstall command next steps print (install.sh:4182). Windows runs the
- * engine copy kept under <ovHome>/installer.
- */
+/** The uninstall command next steps print (install.sh:4182). */
 export function uninstallCommand(ctx, harness) {
   return marketplaceUninstallCommand(ctx, harness);
 }

@@ -37,7 +37,7 @@ import {
   addDetectedTraecodeAlias, binLabel, buildSelections, initialState, refreshAvailable,
   selectCompatibleBins, selectDshProfile, selectHarnesses, validateSelectedBins, validateSelectedHarnesses,
 } from "./selection.mjs";
-import { copyEngine, installCommand, removeEngineCopyIfUnused, rerunCommand } from "./self-copy.mjs";
+import { installCommand } from "./self-copy.mjs";
 import { removeSharedRuntimeIfUnused } from "./steps/agent-integration.mjs";
 import { checkServer, gatherCredentials, writeOvcli } from "./steps/ovcli.mjs";
 import { NEXT_STEPS_ORDER, printSummary } from "./summary.mjs";
@@ -271,7 +271,6 @@ export async function main({ argv = process.argv.slice(2), platform: given, io: 
       cliPrefix: "", dshProfile: "", dshDesktopCli: "", selection: null, selections: [],
       downloadBases: downloadBases(platform),
       installCommand: installCommand(platform, installSite(platform)),
-      rerunCommand: rerunCommand(platform, installSite(platform)),
     };
     const ctx = createContext({
       platform, lang, options, state, ui,
@@ -346,7 +345,6 @@ export async function main({ argv = process.argv.slice(2), platform: given, io: 
       if (selection.selected.includes("cli")) {
         ctx.info(`${t("The CLI is removed with:", "CLI 用这条命令卸载：")} npm uninstall -g ${CLI_PACKAGE}`);
       }
-      removeEngineCopyIfUnused(ctx);
       return 0;
     }
 
@@ -409,10 +407,6 @@ export async function main({ argv = process.argv.slice(2), platform: given, io: 
     if (state.release.gitUrl) state.codexGitUrl = state.release.gitUrl;
     run.stage = "credentials";
     writeOvcli(ctx, state.connection);
-    if (platform.isWindows) {
-      run.stage = "engine copy";
-      copyEngine(ctx, { root: engine.root });
-    }
 
     // ---- installs, in install order (install.sh:4348-4377) ----
     for (const sel of selections) {

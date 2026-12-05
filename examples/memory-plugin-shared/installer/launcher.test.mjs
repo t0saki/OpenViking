@@ -263,7 +263,7 @@ test("the version stamp refuses odd versions and an unexpected version.mjs", () 
 });
 
 // A module the engine imports from outside ENGINE_FILES would be missing from
-// installer.zip and from the <ovHome>/installer copy.
+// installer.zip.
 test("every module and file the engine loads from beside itself ships in installer.zip", () => {
   const root = engineRoot();
   const shipped = new Set(listEngineFiles(root));

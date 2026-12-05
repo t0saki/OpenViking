@@ -72,21 +72,12 @@ test("registrations carry the form each host uses on each OS", () => {
   assert.ok(marketplaceRegistrations({ host: "qoder", platform: linux, hooksText: template("qoder") }).every((reg) => reg.form === "sh"));
 });
 
-test("uninstall and verify commands: install.sh's on POSIX, PowerShell-safe paths to the kept engine copy on win32", () => {
-  const posixCtx = { platform: linux, paths: { engineCopy: "/x" } };
-  assert.equal(uninstallCommand(posixCtx, "qoder"), "curl -fsSL https://openviking.ai/install | bash -s -- --uninstall --yes --harness qoder");
-  const winCtx = { platform: win, paths: { engineCopy: `${WIN_HOME}\\.openviking\\installer` } };
-  assert.equal(uninstallCommand(winCtx, "codebuddy"),
-    'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness codebuddy');
+test("uninstall and verify commands: install.sh's on POSIX, the launcher and PowerShell-safe paths on win32", () => {
+  assert.equal(uninstallCommand({ platform: linux }, "qoder"), "curl -fsSL https://openviking.ai/install | bash -s -- --uninstall --yes --harness qoder");
+  assert.equal(uninstallCommand({ platform: win }, "codebuddy"), "& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness codebuddy");
   assert.equal(uninstallCommand({ platform: win, state: { installCommand: "node x" } }, "qoder"), "node x --uninstall --yes --harness qoder");
-  // A `$` in the home is covered by $env:USERPROFILE; one elsewhere would be
-  // expanded inside double quotes, so that path is a single-quoted literal.
-  const dollarHome = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\a$b" } });
-  assert.equal(uninstallCommand({ platform: dollarHome }, "qoder"),
-    'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness qoder');
-  const dollarOv = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\j", OPENVIKING_HOME: "D:\\o$v`x" } });
-  assert.equal(uninstallCommand({ platform: dollarOv }, "qoder"),
-    "node 'D:\\o$v`x\\installer\\memory-plugin-shared\\installer\\install.mjs' --uninstall --yes --harness qoder");
+  // PowerShell expands `$` inside double quotes, so such a path is a single-quoted literal.
+  const dollarOv = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\j" } });
   assert.equal(doctorCommand(dollarOv, "C:\\Users\\j\\a$b\\d.mjs"), "node 'C:\\Users\\j\\a$b\\d.mjs'");
   assert.equal(doctorCommand(linux, "/home/Jane O'Doe 张三/.openviking/d.mjs"), "node ~/.openviking/d.mjs");
 });

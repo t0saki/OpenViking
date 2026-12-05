@@ -253,7 +253,7 @@ test("win32: Cursor paths, plan, detection and PowerShell-safe hints", () => {
   // PowerShell does not expand `~` for node, and the profile name holds a space and an apostrophe.
   assert.equal(step.verify, 'node "$env:USERPROFILE\\.openviking\\agent-integrations\\cursor\\scripts\\ov-memory-doctor.mjs"');
   assert.equal(step.uninstall,
-    'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness cursor');
+    '& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness cursor');
   assert.equal(commandPath(platform, "D:\\ov\\x.mjs"), "'D:\\ov\\x.mjs'");
 });
 
@@ -274,7 +274,7 @@ test("win32: pasteable paths stay literal in PowerShell for every home", () => {
   assert.equal(commandPath(platform, "D:\\O\u2019Doe\\x.mjs"), "'D:\\O\u2019\u2019Doe\\x.mjs'");
 });
 
-test("win32: next steps from a real run name the engine copy and the doctor, for every home", async () => {
+test("win32: next steps from a real run name the launcher and the doctor, for every home", async () => {
   const { installCommand } = await import("../self-copy.mjs");
   for (const home of WIN_HOMES) {
     const { platform, ctx, sel } = win32Setup("cursor", { home });
@@ -282,7 +282,7 @@ test("win32: next steps from a real run name the engine copy and the doctor, for
     const step = cursor.nextSteps(ctx, sel);
     assert.equal(step.verify, 'node "$env:USERPROFILE\\.openviking\\agent-integrations\\cursor\\scripts\\ov-memory-doctor.mjs"');
     assert.equal(step.uninstall,
-      `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness cursor`);
+      `& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness cursor`);
     assert.equal(step.next, "restart Cursor");
   }
 });

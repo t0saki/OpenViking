@@ -272,7 +272,7 @@ test("win32: next steps are PowerShell-pasteable for every home", async () => {
     assert.equal(step.next, "restart ZCode");
     assert.equal(step.verify, 'node "$env:USERPROFILE\\.openviking\\agent-integrations\\zcode\\scripts\\ov-memory-doctor.mjs"');
     assert.equal(step.uninstall,
-      `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness zcode`);
+      `& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness zcode`);
   }
   const zh = win32Setup({ home: "C:\\Users\\张三" });
   const zhCtx = createContext({ platform: zh.platform, lang: "zh", io: quietIo(), state: {} });

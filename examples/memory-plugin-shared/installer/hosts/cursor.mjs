@@ -54,8 +54,8 @@ export { commandPath } from "../self-copy.mjs";
 
 /**
  * The command that removes one harness, as the next-steps block prints it:
- * the run's install command (install.sh:121-123; on win32 the engine copy
- * kept for offline uninstall) and `--uninstall --yes --harness <id>`.
+ * the run's install command (install.sh:121-123; on win32 the launcher) and
+ * `--uninstall --yes --harness <id>`.
  */
 export function uninstallCommand(ctx, id) {
   return marketplaceUninstallCommand(ctx, id);

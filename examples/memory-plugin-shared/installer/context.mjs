@@ -229,7 +229,6 @@ export function createContext({
       agentIntegrations: platform.path.join(platform.ovHome, "agent-integrations"),
       sharedRuntime: platform.path.join(platform.ovHome, "agent-integrations", "memory-plugin-shared"),
       bundleDir: platform.path.join(platform.ovHome, "memory-plugin-marketplace"),
-      engineCopy: platform.path.join(platform.ovHome, "installer"),
       integration: (name) => platform.path.join(platform.ovHome, "agent-integrations", name),
     }),
 

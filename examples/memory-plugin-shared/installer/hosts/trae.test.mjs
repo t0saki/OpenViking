@@ -307,7 +307,7 @@ test("win32: next steps are PowerShell-safe, en and zh", () => {
     next: "restart TRAE",
     updates: "re-run this installer",
     verify: 'node "$env:USERPROFILE\\.openviking\\agent-integrations\\trae\\scripts\\ov-memory-doctor.mjs"',
-    uninstall: 'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness trae',
+    uninstall: '& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness trae',
   });
   const zh = win32Setup("trae-cn", { home: CJK_HOME, lang: "zh" });
   const step = trae.nextSteps(zh.ctx, zh.sel);

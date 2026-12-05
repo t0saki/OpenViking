@@ -6,9 +6,7 @@ import test from "node:test";
 
 import { HOST_SKILLS } from "../catalog.mjs";
 import { createContext } from "../context.mjs";
-import { listEngineFiles, markerContent } from "../layout.mjs";
 import { createPlatform } from "../platform.mjs";
-import { copyEngine } from "../self-copy.mjs";
 import {
   assembleAgentIntegration, installHostSkills, removeSharedRuntimeIfUnused, skillsPredateOwnership, uninstallHostSkills,
 } from "./agent-integration.mjs";
@@ -88,15 +86,4 @@ test("the shared runtime goes once no integration directory is left", (t) => {
   rmSync(join(home, ".openviking", "agent-integrations", "qoder"), { recursive: true });
   removeSharedRuntimeIfUnused(ctx);
   assert.ok(!existsSync(shared));
-});
-
-test("the engine copy holds the engine files and the marker", (t) => {
-  const { home, ctx } = setup(t);
-  ctx.confirm();
-  const dest = copyEngine(ctx, { version: "20261204-abcdef0123" });
-  assert.equal(dest, join(home, ".openviking", "installer"));
-  assert.equal(readFileSync(join(dest, ".openviking-installer"), "utf8"), markerContent("20261204-abcdef0123"));
-  assert.deepEqual(listEngineFiles(dest), listEngineFiles());
-  assert.ok(existsSync(join(dest, "memory-plugin-shared", "installer", "install.mjs")));
-  assert.ok(!listEngineFiles(dest).some((file) => file.endsWith(".test.mjs")));
 });

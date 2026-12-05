@@ -139,7 +139,7 @@ export function warnDefaultConnection(ctx, run) {
   run.io.stdout.write("\n");
   ctx.warn(`${bold}${t("No server was given: the plugin is configured for http://127.0.0.1:1933 without an API key.", "未指定服务：插件将连接 http://127.0.0.1:1933，且不带 API key。")}${reset}`);
   ctx.warn(t("To use another server, re-run with its URL and API key:", "如需连接其他服务，请带上服务地址和 API key 重新运行："));
-  run.io.stdout.write(`${ITEM_INDENT}${ctx.state.rerunCommand} --yes --harness ${publicNames(sel).join(",")}${bins} --url <server-url> --api-key <api-key>\n\n`);
+  run.io.stdout.write(`${ITEM_INDENT}${ctx.state.installCommand} --yes --harness ${publicNames(sel).join(",")}${bins} --url <server-url> --api-key <api-key>\n\n`);
 }
 
 /** Proceed / Cancel; `q` cancels. Cancel exits 0 with nothing written (install.sh:4149-4155). */

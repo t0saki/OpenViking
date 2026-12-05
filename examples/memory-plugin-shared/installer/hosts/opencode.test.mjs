@@ -245,7 +245,7 @@ test("user-facing commands: PowerShell and quoted paths on win32, ~ paths and cu
   assert.equal(nodeCommandHint(win, `${WIN_HOME}\\x.mjs`), `node "$env:USERPROFILE\\x.mjs"`);
   assert.equal(nodeCommandHint(win, "D:\\a$b\\x.mjs"), "node 'D:\\a$b\\x.mjs'");
   assert.equal(uninstallCommand(win, "antigravity"),
-    `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness antigravity`);
+    "& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness antigravity");
 
   const posix = createContext({ platform: createPlatform({ os: "linux", env: { HOME: "/home/u", OPENVIKING_INSTALL_SITE: "https://example.test/" }, probe: memoryProbe() }), io: quiet });
   assert.equal(removeHint(posix, ["/home/u/a", "/home/u/b c"]), "rm -rf ~/a ~/b c");

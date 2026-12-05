@@ -104,13 +104,13 @@ for (const home of [JANE, CJK]) {
     assert.deepEqual(ctx.records.plan.map((entry) => entry.paths[0]), [`${home}\\.qoder\\plugins`, `${home}\\.qoder-cn\\plugins`]);
   });
 
-  test(`win32 (${home}): next steps name the doctor with a quoted full path and the engine copy for uninstall`, () => {
+  test(`win32 (${home}): next steps name the doctor with a quoted full path and the launcher for uninstall`, () => {
     const { ctx, sel } = winQoder({ home, files: [nativeExe(home)] });
     const steps = qoder.nextSteps(ctx, sel);
     const runtime = `${home}\\.openviking\\agent-integrations\\qoder\\marketplace\\openviking-memory\\agent-integrations\\qoder`;
     assert.equal(steps.verify, `node "$env:USERPROFILE\\.openviking\\agent-integrations\\qoder\\marketplace\\openviking-memory\\agent-integrations\\qoder\\scripts\\ov-memory-doctor.mjs"`);
     assert.equal(steps.uninstall,
-      `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness qoder`);
+      `& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness qoder`);
   });
 }
 

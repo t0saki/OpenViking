@@ -66,7 +66,7 @@ test("next steps: doctor and uninstall in the form each OS's shell takes", (t) =
   const { ctx: winCtx } = win32Ctx();
   const win = codebuddy.nextSteps(winCtx, selection(winCtx.platform, "codebuddy"));
   assert.equal(win.verify, `node "$env:USERPROFILE\\.openviking\\agent-integrations\\codebuddy\\marketplace\\openviking-memory\\agent-integrations\\codebuddy\\scripts\\ov-memory-doctor.mjs"`);
-  assert.match(win.uninstall, /^node "\$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install\.mjs" --uninstall --yes --harness codebuddy$/u);
+  assert.equal(win.uninstall, "& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness codebuddy");
 });
 
 for (const home of [JANE, CJK]) {
@@ -142,11 +142,11 @@ for (const home of [JANE, CJK]) {
     assert.ok(text.includes(`Remove-Item -Recurse -Force "${home}\\.codebuddy\\plugins\\cache\\openviking", "${integration}"`), text);
   });
 
-  test(`win32 (${home}): next steps quote the doctor's full path and name the engine copy for uninstall`, () => {
+  test(`win32 (${home}): next steps quote the doctor's full path and the launcher for uninstall`, () => {
     const { ctx, sel } = winCodebuddy({ home });
     const steps = codebuddy.nextSteps(ctx, sel);
     assert.equal(steps.verify, `node "$env:USERPROFILE\\.openviking\\agent-integrations\\codebuddy\\marketplace\\openviking-memory\\agent-integrations\\codebuddy\\scripts\\ov-memory-doctor.mjs"`);
-    assert.equal(steps.uninstall, `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness codebuddy`);
+    assert.equal(steps.uninstall, `& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness codebuddy`);
   });
 }
 

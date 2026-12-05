@@ -255,11 +255,10 @@ function modeNote(info, isDir) {
 /**
  * The home as `Map<relative path, normalised content>`. Directories appear
  * only when empty (`dir/`), symlinks as `<symlink target>`. `bin/` (the fakes)
- * and `<ovHome>/installer/` (the engine's own copy) are left out, as are any
- * `ignore` prefixes the caller adds.
+ * is left out, as are any `ignore` prefixes the caller adds.
  */
 export function normaliseTree(home, { pairs = [], ignore = [] } = {}) {
-  const skip = ["bin", ".openviking/installer", ...ignore];
+  const skip = ["bin", ...ignore];
   const tree = new Map();
   const walk = (dir, relDir) => {
     let names;

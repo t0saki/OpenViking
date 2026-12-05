@@ -5,17 +5,15 @@
  * (`../lib/install/host-json-config.mjs`,
  * `../../agent-hook-plugin/lib/cli-launch.mjs`), so every copy of it keeps
  * the layout of the repository's examples/ directory: the repository itself,
- * the unpacked installer.zip (top directory `openviking-installer/`), and the
- * copy a Windows install keeps under <ovHome>/installer/ for an offline
- * uninstall. ENGINE_FILES is the one list of what such a copy holds; the
- * zip build and the self-copy both use it.
+ * and the unpacked installer.zip (top directory `openviking-installer/`).
+ * ENGINE_FILES is the one list of what the zip holds.
  */
 
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-/** Marker file at the root of installer.zip and of the <ovHome>/installer copy. */
+/** Marker file at the root of installer.zip. */
 export const ENGINE_MARKER = ".openviking-installer";
 /** Top directory inside installer.zip. */
 export const ZIP_TOP_DIR = "openviking-installer";
@@ -41,7 +39,7 @@ export function engineRoot(moduleUrl = import.meta.url) {
  *
  * @returns {{root: string, kind: "checkout"|"zip"|"tree", checkoutDir: string|null}}
  *   checkout: the repository (dev mode available, as install.sh:1986-1997 decides it);
- *   zip: an unpacked installer.zip or the <ovHome>/installer copy (marker present);
+ *   zip: an unpacked installer.zip (marker present);
  *   tree: any other copy (an extracted bundle).
  */
 export function locateEngine(root = engineRoot(), { exists = fs.existsSync, isDirectory = (p) => {

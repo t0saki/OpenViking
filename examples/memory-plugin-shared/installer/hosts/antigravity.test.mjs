@@ -308,7 +308,7 @@ for (const home of WIN_HOMES) {
     assert.deepEqual(ctx.records.plan.at(-1).paths, [pluginDir, root]);
     const next = host.nextSteps(ctx, sel);
     assert.equal(next.verify, `node "$env:USERPROFILE\\.openviking\\agent-integrations\\antigravity\\scripts\\ov-memory-doctor.mjs"`);
-    assert.equal(next.uninstall, `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness antigravity`);
+    assert.equal(next.uninstall, `& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness antigravity`);
   });
 }
 

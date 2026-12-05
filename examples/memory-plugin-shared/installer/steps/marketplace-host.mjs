@@ -89,8 +89,8 @@ export function marketplaceRegistrations({ host, platform, hooksText, mcpText })
 
 /**
  * The documented uninstall command for a config-driven host: the run's
- * install command (install.sh:121-123, 4182; on win32 the engine copy kept
- * under <ovHome>/installer) and `--uninstall --yes --harness <h>`.
+ * install command (install.sh:121-123, 4182; on win32 the launcher) and
+ * `--uninstall --yes --harness <h>`.
  */
 export function uninstallCommand(ctx, harness) {
   const base = ctx.state?.installCommand || installCommand(ctx.platform, installSite(ctx.platform));
