@@ -10,10 +10,25 @@
  * codebuddy). CodeBuddy runs a plugin hook command in Git Bash when it finds
  * one (git on PATH -> ..\bin\bash.exe, else a Git Bash on PATH) and in
  * PowerShell otherwise; which PowerShell, and the exact command line, is what
- * this case records (hook-probe.jsonl parentCommand).
+ * this case records.
+ *
+ * CodeBuddy starts every hook with NODE_OPTIONS="" (buildHookSpawnOptions in
+ * dist/codebuddy.js), so the driver's hook-probe never loads in a hook and
+ * expect.hookParent stays null. Two other witnesses take its place:
+ *  - CodeBuddy's own log (~/.codebuddy/logs/<date>/*.log) has one line per
+ *    hook: `[HookExecutor] spawn pid=<n> shell=<exe> timeout=<ms> cmd=<command>`;
+ *  - on Windows a PowerShell watcher polls Win32_Process during the turn and
+ *    records each hook's node process with its parent and grandparent command
+ *    lines (hook-shell-watch.jsonl).
+ *
+ * Matrix: with Git hidden, the PowerShell 5.1 cell also takes PowerShell 7
+ * off PATH (a machine with Windows PowerShell only), so one cell shows what
+ * CodeBuddy does with pwsh and the other without it. With Git present the
+ * PowerShell column only changes the installer's shell.
  */
 
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { spawn } from "node:child_process";
+import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 
 const VERSION = process.env.OVSMOKE_CODEBUDDY_VERSION || "2.188.1";
@@ -29,6 +44,96 @@ function pkgDir(ctx) {
 /** The CLI's own entry, run with this node: no .cmd shim between us and the CJK prompt. */
 function cli(ctx, args) {
   return { file: process.execPath, args: [path.join(pkgDir(ctx), "bin", "codebuddy"), ...args] };
+}
+
+/** Git hidden + PowerShell 5.1: the agent and the installer see no pwsh 7 on PATH. */
+function noPwsh(ctx) {
+  return ctx.isWindows && process.env.OVSMOKE_GIT === "hidden" && process.env.OVSMOKE_PS !== "7";
+}
+
+/** The hook shell this cell must see in CodeBuddy's log. */
+function expectedShell(ctx) {
+  if (!ctx.isWindows) return /(^|\/)(ba|da|z)?sh$/u;
+  if (process.env.OVSMOKE_GIT === "present") return /\\Git\\bin\\bash\.exe$/iu;
+  if (process.env.OVSMOKE_GIT === "hidden") return noPwsh(ctx) ? /\\WindowsPowerShell\\v1\.0\\powershell\.exe$/iu : /\\PowerShell\\7\\pwsh\.exe$/iu;
+  return null;
+}
+
+/** `[HookExecutor] spawn ...` lines from CodeBuddy's own logs. */
+function hookSpawnsFromLogs(ctx) {
+  const out = [];
+  let sessionEnd = 0;
+  const visit = (dir, depth) => {
+    if (depth > 3 || !existsSync(dir)) return;
+    for (const entry of readdirSync(dir, { withFileTypes: true })) {
+      const full = path.join(dir, entry.name);
+      if (entry.isDirectory()) visit(full, depth + 1);
+      else if (entry.name.endsWith(".log")) {
+        for (const line of readFileSync(full, "utf8").split(/\r?\n/u)) {
+          const m = /\[HookExecutor\] spawn pid=(\d+) shell=(.+?) timeout=(\d+)ms cmd=(.*)$/u.exec(line);
+          if (m) out.push({ log: entry.name, pid: Number(m[1]), shell: m[2], timeoutMs: Number(m[3]), cmd: m[4] });
+          if (/executeSessionEndHooks|SessionEnd hook/u.test(line)) sessionEnd += 1;
+        }
+      }
+    }
+  };
+  visit(path.join(configDir(ctx), "logs"), 0);
+  return { spawns: out, sessionEnd };
+}
+
+// The watcher: Windows PowerShell 5.1 polling Win32_Process for our hook scripts.
+// Passed as -EncodedCommand so its own command line never matches the filter.
+const WATCH_SCRIPT = String.raw`
+$ErrorActionPreference = 'SilentlyContinue'
+$log = $env:OVSMOKE_WATCH_LOG; $stop = $env:OVSMOKE_WATCH_STOP
+$utf8 = New-Object Text.UTF8Encoding($false)
+$seen = @{}
+$deadline = (Get-Date).AddMinutes(6)
+[IO.File]::WriteAllText($env:OVSMOKE_WATCH_READY, 'ready', $utf8)
+while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $stop)) {
+  $procs = Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%hook.mjs%' OR CommandLine LIKE '%uri-guard.mjs%'"
+  foreach ($p in $procs) {
+    if ($seen.ContainsKey($p.ProcessId)) { continue }
+    $seen[$p.ProcessId] = 1
+    $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)"
+    $grand = $null
+    if ($parent) { $grand = Get-CimInstance Win32_Process -Filter "ProcessId=$($parent.ParentProcessId)" }
+    $row = [ordered]@{
+      ts = (Get-Date).ToString('o'); pid = $p.ProcessId; name = $p.Name; commandLine = $p.CommandLine
+      parentPid = $p.ParentProcessId; parentName = $parent.Name; parentCommandLine = $parent.CommandLine
+      grandparentName = $grand.Name; grandparentCommandLine = $grand.CommandLine
+    }
+    [IO.File]::AppendAllText($log, (($row | ConvertTo-Json -Compress -Depth 3) + [Environment]::NewLine), $utf8)
+  }
+  Start-Sleep -Milliseconds 80
+}
+`;
+
+function watchFiles(ctx) {
+  return {
+    log: path.join(ctx.artifacts, "hook-shell-watch.jsonl"),
+    stop: path.join(ctx.root, "hook-shell-watch.stop"),
+    ready: path.join(ctx.root, "hook-shell-watch.ready"),
+  };
+}
+
+async function startWatcher(ctx) {
+  const files = watchFiles(ctx);
+  for (const file of [files.stop, files.ready]) { try { rmSync(file, { force: true }); } catch {} }
+  const ps = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
+  const child = spawn(ps, ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-EncodedCommand", Buffer.from(WATCH_SCRIPT, "utf16le").toString("base64")], {
+    env: { ...process.env, OVSMOKE_WATCH_LOG: files.log, OVSMOKE_WATCH_STOP: files.stop, OVSMOKE_WATCH_READY: files.ready },
+    stdio: "ignore", windowsHide: true, detached: true,
+  });
+  child.unref();
+  for (let i = 0; i < 100 && !existsSync(files.ready); i += 1) await new Promise((r) => setTimeout(r, 200));
+  ctx.note("hookShellWatcher", existsSync(files.ready) ? "running" : "did not start within 20 s");
+}
+
+function readWatch(ctx) {
+  const { log } = watchFiles(ctx);
+  if (!existsSync(log)) return [];
+  return readFileSync(log, "utf8").replace(/^\uFEFF/u, "").split(/\r?\n/u).filter(Boolean).map((l) => { try { return JSON.parse(l); } catch { return { bad: l }; } });
 }
 
 function configDir(ctx) {
@@ -86,10 +191,20 @@ export default {
       }],
       availableModels: [MODEL_ID],
     }, null, 2)}\n`);
+    if (noPwsh(ctx)) {
+      const key = Object.keys(ctx.env).find((k) => k.toUpperCase() === "PATH") || "PATH";
+      const kept = String(ctx.env[key] || "").split(";").filter((dir) => dir && !/[\\/]PowerShell[\\/]7[\\/]?$/iu.test(dir));
+      ctx.setEnv({ [key]: kept.join(";") });
+      ctx.note("pwshOnAgentPath", ctx.which("pwsh.exe") || "none (taken off PATH for this cell)");
+    }
     ctx.setEnv({ CODEBUDDY_MODEL: MODEL_ID, DISABLE_AUTOUPDATER: "1", DISABLE_TELEMETRY: "1", DISABLE_ERROR_REPORTING: "1" });
   },
 
-  turn(ctx) {
+  async turn(ctx) {
+    if (ctx.isWindows && !ctx.watcherStarted) {
+      ctx.watcherStarted = true;
+      await startWatcher(ctx);
+    }
     const { file, args } = cli(ctx, ["-p", ctx.prompt, "--model", MODEL_ID, "--output-format", "stream-json", "--verbose"]);
     return { file, args, timeoutMs: 5 * 60_000 };
   },
@@ -99,15 +214,13 @@ export default {
       { name: "SessionStart (profile read)", method: "GET", path: /^\/api\/v1\/content\/read$/u, query: /profile\.md/u },
       { name: "UserPromptSubmit (recall)", method: "POST", path: /^\/api\/v1\/search\/(search|find|recall)$/u },
       { name: "Stop (capture)", method: "POST", path: /^\/api\/v1\/sessions\/[^/]+\/messages(\/batch)?$/u, containsPrompt: true, containsReply: true },
-      { name: "SessionEnd (commit)", method: "POST", path: /^\/api\/v1\/sessions\/[^/]+\/commit$/u },
+      // No SessionEnd: CodeBuddy 2.188.1 does not run SessionEnd hooks when `-p` finishes (they run
+      // on /exit, /clear and signal shutdown only); recorded as codebuddySessionEndHooks.
     ],
     userAgent: /^openviking-memory-codebuddy\//u,
     recallReachesModel: true,
-    // Git Bash when the workflow left Git for Windows in place, a PowerShell when it hid it.
-    hookParent(ctx) {
-      if (!ctx.isWindows) return /(^|\/)(ba|da)?sh$/u;
-      return process.env.OVSMOKE_GIT === "hidden" ? /^(powershell|pwsh)\.exe$/iu : process.env.OVSMOKE_GIT === "present" ? /^bash\.exe$/iu : null;
-    },
+    // CodeBuddy clears NODE_OPTIONS for hooks, so the probe cannot see them: checked in observe() instead.
+    hookParent() { return null; },
   },
 
   /** Hook failures CodeBuddy reported in its stream-json events or on stderr. */
@@ -126,6 +239,22 @@ export default {
   },
 
   observe(ctx, { turn, probes }) {
+    const { spawns, sessionEnd } = hookSpawnsFromLogs(ctx);
+    ctx.note("codebuddyHookSpawns", spawns.map((s) => `${s.shell} | ${s.timeoutMs}ms | ${s.cmd}`));
+    ctx.note("codebuddySessionEndHooks", sessionEnd);
+    const want = expectedShell(ctx);
+    if (want) {
+      ctx.check(`CodeBuddy's log: every hook spawned with ${want}`, spawns.length >= 3 && spawns.every((s) => want.test(s.shell)),
+        spawns.map((s) => `${s.shell} ${s.cmd}`).join("\n") || "no [HookExecutor] spawn lines in ~/.codebuddy/logs");
+    }
+    if (ctx.isWindows) {
+      try { writeFileSync(watchFiles(ctx).stop, "stop"); } catch {}
+      const watched = readWatch(ctx).filter((w) => w.name && /^node(\.exe)?$/iu.test(w.name));
+      ctx.note("hookShellWatch", watched.map((w) => ({ hook: w.commandLine, parent: `${w.parentName}: ${w.parentCommandLine}`, grandparent: `${w.grandparentName}: ${w.grandparentCommandLine}` })));
+      const parent = process.env.OVSMOKE_GIT === "present" ? /^bash\.exe$/iu : noPwsh(ctx) ? /^powershell\.exe$/iu : /^pwsh\.exe$/iu;
+      ctx.check(`watcher: hook node processes were started by ${parent}`, watched.length > 0 && watched.every((w) => parent.test(String(w.parentName))),
+        watched.map((w) => `${w.parentName} <- ${w.commandLine}`).join("\n") || "the watcher saw no hook process");
+    }
     const events = streamEvents(turn.stdout);
     ctx.note("codebuddyEventTypes", [...new Set(events.map((e) => `${e.type}${e.subtype ? `/${e.subtype}` : ""}`))]);
     const init = events.find((e) => e.type === "system" && e.subtype === "init");
