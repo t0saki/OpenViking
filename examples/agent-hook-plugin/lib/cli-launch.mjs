@@ -56,7 +56,7 @@ function defaultReadText(file) {
  */
 export function npmShimEntry(cmdFile, { readText = defaultReadText } = {}) {
   const text = readText(cmdFile);
-  if (!text || !/node(\.exe)?/iu.test(text)) return null;
+  if (!text || !/\bnode(\.exe)?\b/iu.test(text)) return null;
   const match = /"%~?dp0%?\\([^"%]+\.(?:c|m)?js)"/iu.exec(text);
   if (!match) return null;
   return path.win32.join(path.win32.dirname(cmdFile), match[1]);
