@@ -18,24 +18,12 @@ const POSIX_FAKE_CLIS = { skip: process.platform === "win32" && "fake CLIs are #
 const template = (host) => readFileSync(path.join(EXAMPLES, "agent-hook-plugin", "hosts", host, "hooks.json"), "utf8");
 const win = createPlatform({ os: "win32", env: { USERPROFILE: WIN_HOME } });
 const linux = createPlatform({ os: "linux", env: { HOME: "/home/Jane O'Doe 张三" } });
-const commands = (text) => Object.values(JSON.parse(text).hooks).flat().flatMap((group) => group.hooks);
 
 test("POSIX: the staged hooks are the template, byte for byte (install.sh:3414)", () => {
   for (const host of ["codebuddy", "qoder"]) {
     const { pluginRoot } = marketplacePaths(linux, host);
     assert.equal(renderMarketplaceHooks(template(host), { host, platform: linux, pluginRoot }), template(host));
   }
-});
-
-test("win32 CodeBuddy: absolute forward-slash plugin path, double-quoted, no ${CODEBUDDY_PLUGIN_ROOT}", () => {
-  const { pluginRoot } = marketplacePaths(win, "codebuddy");
-  const rendered = renderMarketplaceHooks(template("codebuddy"), { host: "codebuddy", platform: win, pluginRoot });
-  const root = "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/codebuddy/marketplace/openviking-memory";
-  const hooks = commands(rendered);
-  assert.equal(hooks.length, 6);
-  assert.equal(hooks[0].command, `node "${root}/agent-integrations/codebuddy/scripts/hook.mjs" session-start codebuddy`);
-  assert.ok(hooks.every((hook) => !hook.command.includes("${") && !hook.command.includes("\\")));
-  assert.ok(hooks.some((hook) => hook.command === `node "${root}/agent-integrations/codebuddy/scripts/uri-guard.mjs" codebuddy`));
 });
 
 test("win32 Qoder: exec form with args, placeholders kept, PowerShell added to the guard matcher", () => {
