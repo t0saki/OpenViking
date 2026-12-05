@@ -53,7 +53,7 @@ export default createConfigHost({
   ids: ["trae", "trae-cn"],
   kind: "trae",
   adoptSkills: true,
-  sessionStart: { key: "SessionStart", arg: "session-start" },
+  sessionStart: { key: "SessionStart" },
   planPaths: (ctx, sel) => [
     sel.paths.hooks, sel.paths.mcp, ctx.paths.integration(sel.id),
     ...[existingLegacyMcp(ctx, sel)].filter(Boolean),

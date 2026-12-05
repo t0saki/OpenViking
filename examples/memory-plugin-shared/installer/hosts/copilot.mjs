@@ -42,7 +42,7 @@ export function otherOpenVikingHookFiles(ctx, hooksPath) {
 export default createConfigHost({
   ids: ["copilot"],
   kind: "copilot",
-  sessionStart: { key: "sessionStart", arg: "sessionStart" },
+  sessionStart: { key: "sessionStart" },
   planPaths: (ctx, sel) => [sel.paths.hooks, sel.paths.mcp, ctx.paths.integration("copilot")],
   configFiles: (ctx, sel) => ({ hooks: sel.paths.hooks, mcp: sel.paths.mcp }),
   writeConfigs(ctx, sel, root) {
