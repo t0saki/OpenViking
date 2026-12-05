@@ -112,7 +112,7 @@ async function curlGet(platform, url, { headers, timeoutMs, toFile }) {
   const cut = text.lastIndexOf(0x0a);
   const code = Number(text.subarray(cut + 1).toString("utf8").trim()) || 0;
   const body = text.subarray(0, Math.max(cut, 0));
-  const ok = code >= 200 && code < 300;
+  const ok = status === 0 && code >= 200 && code < 300;
   if (toFile && ok) fs.writeFileSync(toFile, body);
-  return { status: code, ok, body, error: ok ? null : code ? `HTTP ${code}` : `curl exit ${status}` };
+  return { status: code, ok, body, error: ok ? null : status === 0 ? `HTTP ${code}` : `curl exit ${status}` };
 }

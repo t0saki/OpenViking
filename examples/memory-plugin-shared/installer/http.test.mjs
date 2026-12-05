@@ -66,6 +66,7 @@ test("behind a proxy without env-proxy support, curl fetches; the key goes in on
   const seen = [];
   const proxy = http.createServer((req, res) => {
     seen.push({ url: req.url, auth: req.headers.authorization });
+    if (req.url.endsWith("/short")) return res.writeHead(200, { "Content-Length": 100 }).write("{}", () => res.destroy());
     res.statusCode = req.url.endsWith("/missing") ? 404 : 200;
     res.end(req.url.endsWith("/binary") ? BINARY : "via proxy");
   });
@@ -92,4 +93,7 @@ test("behind a proxy without env-proxy support, curl fetches; the key goes in on
   assert.ok(readFileSync(join(dir, "b")).equals(BINARY));
   const missing = await httpGet(behind, "http://openviking.invalid/missing", { timeoutMs: 5000 });
   assert.deepEqual([missing.status, missing.ok], [404, false]);
+  // A body cut off after a 200 is a failed download, as `curl -f ... || return 1` makes it in install.sh.
+  const short = await httpGet(behind, "http://openviking.invalid/short", { timeoutMs: 5000 });
+  assert.deepEqual([short.ok, short.error], [false, "curl exit 18"]);
 });
