@@ -81,32 +81,31 @@ function hookSpawnsFromLogs(ctx) {
   return { spawns: out, sessionEnd };
 }
 
-// The watcher: Windows PowerShell 5.1 polling Win32_Process for our hook scripts.
-// Passed as -EncodedCommand so its own command line never matches the filter.
+// The watcher: Windows PowerShell 5.1 subscribed to Win32_ProcessStartTrace (kernel process-start
+// events, none missed; the runner is elevated). Each start of node/pwsh/powershell/bash is written
+// with its parent pid and, read right away, its command line (a very short process may be gone by
+// then; its shell, which outlives it, is not). Passed as -EncodedCommand.
 const WATCH_SCRIPT = String.raw`
-Write-Output "watcher $PID started; log=$env:OVSMOKE_WATCH_LOG ready=$env:OVSMOKE_WATCH_READY"
+Write-Output "watcher $PID started"
 $ErrorActionPreference = 'Continue'
 $log = $env:OVSMOKE_WATCH_LOG; $stop = $env:OVSMOKE_WATCH_STOP
 $utf8 = New-Object Text.UTF8Encoding($false)
-$seen = @{}
+$names = @('node.exe', 'pwsh.exe', 'powershell.exe', 'bash.exe', 'sh.exe', 'cmd.exe')
+Register-CimIndicationEvent -ClassName Win32_ProcessStartTrace -SourceIdentifier ovStart -ErrorAction Stop
 $deadline = (Get-Date).AddMinutes(6)
 [IO.File]::WriteAllText($env:OVSMOKE_WATCH_READY, 'ready', $utf8)
 while ((Get-Date) -lt $deadline -and -not (Test-Path -LiteralPath $stop)) {
-  $procs = Get-CimInstance Win32_Process -Filter "CommandLine LIKE '%hook.mjs%' OR CommandLine LIKE '%uri-guard.mjs%'"
-  foreach ($p in $procs) {
-    if ($seen.ContainsKey($p.ProcessId)) { continue }
-    $seen[$p.ProcessId] = 1
-    $parent = Get-CimInstance Win32_Process -Filter "ProcessId=$($p.ParentProcessId)"
-    $grand = $null
-    if ($parent) { $grand = Get-CimInstance Win32_Process -Filter "ProcessId=$($parent.ParentProcessId)" }
-    $row = [ordered]@{
-      ts = (Get-Date).ToString('o'); pid = $p.ProcessId; name = $p.Name; commandLine = $p.CommandLine
-      parentPid = $p.ParentProcessId; parentName = $parent.Name; parentCommandLine = $parent.CommandLine
-      grandparentName = $grand.Name; grandparentCommandLine = $grand.CommandLine
-    }
-    [IO.File]::AppendAllText($log, (($row | ConvertTo-Json -Compress -Depth 3) + [Environment]::NewLine), $utf8)
+  $e = Wait-Event -SourceIdentifier ovStart -Timeout 1
+  if (-not $e) { continue }
+  Remove-Event -EventIdentifier $e.EventIdentifier
+  $t = $e.SourceEventArgs.NewEvent
+  if ($names -notcontains $t.ProcessName.ToLower()) { continue }
+  $proc = Get-CimInstance Win32_Process -Filter "ProcessId=$($t.ProcessID)"
+  $row = [ordered]@{
+    ts = $e.TimeGenerated.ToString('o'); pid = [int]$t.ProcessID; name = $t.ProcessName; ppid = [int]$t.ParentProcessID
+    commandLine = $proc.CommandLine; executable = $proc.ExecutablePath
   }
-  Start-Sleep -Milliseconds 80
+  [IO.File]::AppendAllText($log, (($row | ConvertTo-Json -Compress -Depth 3) + [Environment]::NewLine), $utf8)
 }
 `;
 
@@ -256,16 +255,25 @@ export default {
     }
     if (ctx.isWindows) {
       try { writeFileSync(watchFiles(ctx).stop, "stop"); } catch {}
-      const nodes = readWatch(ctx).filter((w) => w.name && /^node(\.exe)?$/iu.test(w.name));
-      // A hook process carries its event (`hook.mjs" stop codebuddy`, `uri-guard.mjs" codebuddy`); the
-      // detached capture worker is `node.exe "...\hook.mjs"` with nothing after it and outlives its parent.
-      const isHook = (w) => /(hook|uri-guard)\.mjs"?\s+[a-z]/u.test(String(w.commandLine));
-      const watched = nodes.filter(isHook);
-      ctx.note("hookShellWatch", watched.map((w) => ({ hook: w.commandLine, parent: `${w.parentName}: ${w.parentCommandLine}`, grandparent: `${w.grandparentName}: ${w.grandparentCommandLine}` })));
-      ctx.note("hookWorkersSeen", nodes.filter((w) => !isHook(w)).map((w) => `${w.commandLine} <- ${w.parentName}`));
+      const rows = readWatch(ctx).filter((w) => w.pid);
+      const byPid = new Map(rows.map((w) => [w.pid, w]));
+      // A hook is `node "...hook.mjs" <event> codebuddy` (or uri-guard.mjs): known from its own command
+      // line or, when it was gone before the read, from its shell's. The detached capture worker is
+      // `node.exe "...\hook.mjs"` with nothing after it.
+      const HOOK = /(hook|uri-guard)\.mjs\\?"?\s+[a-z]/u;
+      const hooks = rows.filter((w) => /^node\.exe$/iu.test(w.name)
+        && (HOOK.test(String(w.commandLine || "")) || (!w.commandLine && HOOK.test(String(byPid.get(w.ppid)?.commandLine || "")))));
+      const describe = (w) => {
+        const shell = byPid.get(w.ppid);
+        const grand = shell && byPid.get(shell.ppid);
+        return { hook: w.commandLine || "(gone before read)", parent: shell ? `${shell.name}: ${shell.commandLine || shell.executable || "(gone)"}` : `pid ${w.ppid} (started before the watcher?)`,
+          grandparent: grand ? `${grand.name}: ${String(grand.commandLine || "").slice(0, 300)}` : "" };
+      };
+      ctx.note("hookShellWatch", hooks.map(describe));
+      ctx.note("hookWorkersSeen", rows.filter((w) => /^node\.exe$/iu.test(w.name) && /hook\.mjs"?\s*$/u.test(String(w.commandLine || ""))).map((w) => `${w.commandLine} <- ${byPid.get(w.ppid)?.name || w.ppid}`));
       const parent = process.env.OVSMOKE_GIT === "present" ? /^bash\.exe$/iu : noPwsh(ctx) ? /^powershell\.exe$/iu : /^pwsh\.exe$/iu;
-      ctx.check(`watcher: hook node processes were started by ${parent}`, watched.length > 0 && watched.every((w) => parent.test(String(w.parentName))),
-        watched.map((w) => `${w.parentName} <- ${w.commandLine}`).join("\n") || "the watcher saw no hook process");
+      ctx.check(`watcher: every hook node process was started by ${parent}`, hooks.length >= 3 && hooks.every((w) => parent.test(String(byPid.get(w.ppid)?.name))),
+        hooks.map((w) => JSON.stringify(describe(w))).join("\n") || `the watcher saw no hook process (${rows.length} process starts logged)`);
     }
     const events = streamEvents(turn.stdout);
     ctx.note("codebuddyEventTypes", [...new Set(events.map((e) => `${e.type}${e.subtype ? `/${e.subtype}` : ""}`))]);
