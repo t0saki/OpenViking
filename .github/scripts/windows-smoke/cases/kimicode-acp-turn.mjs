@@ -24,7 +24,7 @@ function mcpProcesses() {
     const ps = `${process.env.SystemRoot || "C:\\Windows"}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
     const env = { ...process.env };
     for (const key of Object.keys(env)) if (key.toLowerCase() === "psmodulepath") delete env[key];
-    const query = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'kimicode.servers.mcp-proxy' } | ForEach-Object { $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$($_.ParentProcessId)\"; '{0} parent={1}({2}) exe={3} cmd={4}' -f $_.ProcessId, $p.Name, $_.ParentProcessId, $_.ExecutablePath, $_.CommandLine }";
+    const query = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'kimicode.servers.mcp-proxy' -and $_.ProcessId -ne $PID } | ForEach-Object { $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$($_.ParentProcessId)\"; '{0} parent={1}({2}) exe={3} cmd={4}' -f $_.ProcessId, $p.Name, $_.ParentProcessId, $_.ExecutablePath, $_.CommandLine }";
     return execFileSync(ps, ["-NoProfile", "-NonInteractive", "-Command", query], { encoding: "utf8", env, windowsHide: true, timeout: 30_000 }).trim();
   } catch (error) {
     return `? ${error.message}`;

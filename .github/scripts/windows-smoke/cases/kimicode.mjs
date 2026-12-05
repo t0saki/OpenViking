@@ -16,8 +16,17 @@
  * (`node ./agent-integrations/kimicode/scripts/hook.mjs <event> kimicode`).
  * installer/host-shell.mjs models Kimi as running them through
  * `cmd.exe /d /s /c "<command>"` (Node's shell: true) with the plugin root as
- * cwd: the hook parent is checked against cmd.exe, and the probe records the
- * real command line and cwd.
+ * cwd: the hook parent is checked against cmd.exe, and the probes record the
+ * real command line, cwd and environment.
+ *
+ * Seen on windows-2025 with kimi.exe 2.9.0 (native binary):
+ * - hooks: C:\Windows\system32\cmd.exe /d /s /c "node ./agent-integrations/
+ *   kimicode/scripts/hook.mjs session-start kimicode", cwd = the plugin root,
+ *   env + KIMI_PLUGIN_ROOT and KIMI_CODE_HOME, `node` from PATH (as modelled);
+ * - MCP: kimi.exe __plugin_run_node ./agent-integrations/kimicode/servers/
+ *   mcp-proxy.mjs (Kimi's embedded Node, not `node` from PATH);
+ * - no Git for Windows: session/new fails with "Git Bash was not found on this
+ *   Windows host" (Kimi's own Shell tool needs it), so hosts.json runs Git present only.
  */
 
 import { existsSync, readFileSync } from "node:fs";
