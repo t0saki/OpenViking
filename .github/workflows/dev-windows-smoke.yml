@@ -1,0 +1,161 @@
+name: Dev Windows smoke (real agents)
+
+# DEV-ONLY tooling, not part of the installer PR: installs each real agent CLI
+# on a Windows runner, installs the OpenViking plugin into it with the real
+# launcher (install.ps1), runs one headless turn against a mock model and
+# checks from a mock OpenViking's request log that the hooks ran. See
+# .github/scripts/windows-smoke/README.md.
+#
+# A push to dev/windows-smoke runs every host in hosts.json; a push to
+# dev/windows-smoke-<host> runs that host only.
+
+on:
+  push:
+    branches: [dev/windows-smoke, 'dev/windows-smoke-*']
+  workflow_dispatch:
+    inputs:
+      hosts:
+        description: Comma-separated host ids (empty = all in hosts.json)
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: dev-windows-smoke-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  NODE_VERSION: '24'
+  TRIPWIRE_DIR: C:\ov-tripwire
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.plan.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/windows-smoke
+      - id: plan
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_HOSTS: ${{ github.event.inputs.hosts }}
+        run: |
+          hosts="$INPUT_HOSTS"
+          case "$REF_NAME" in dev/windows-smoke-*) hosts="${REF_NAME#dev/windows-smoke-}" ;; esac
+          OVSMOKE_HOSTS="$hosts" node .github/scripts/windows-smoke/plan-matrix.mjs >> "$GITHUB_OUTPUT"
+          cat "$GITHUB_OUTPUT"
+
+  smoke:
+    needs: plan
+    name: ${{ matrix.host }} / git ${{ matrix.git }} / installer from PowerShell ${{ matrix.ps }}
+    runs-on: windows-2025
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Keep line endings as committed
+        run: git config --global core.autocrlf false
+
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Generate the shared runtime copies
+        run: node examples/memory-plugin-shared/sync.mjs
+
+      # The plugin bundle is staged with bash and tar, so before Git Bash may
+      # be hidden; the driver finds it through OPENVIKING_TEST_BUNDLE_DIR.
+      - name: Stage the plugin bundle
+        shell: bash
+        run: |
+          export OPENVIKING_TEST_BUNDLE_DIR="${RUNNER_TEMP}\\ov-test-bundle"
+          echo "OPENVIKING_TEST_BUNDLE_DIR=${OPENVIKING_TEST_BUNDLE_DIR}" >> "$GITHUB_ENV"
+          node examples/memory-plugin-shared/testing/staged-bundle.mjs
+
+      # As plugin-tests-windows.yml: Git for Windows renamed away, and a
+      # tripwire bash/sh first on PATH that logs any call. Claude Code finds Git
+      # Bash by fixed paths and by `git` on PATH, not by bash on PATH, so the
+      # tripwire does not stand in for Git Bash.
+      - name: Hide Git Bash
+        if: matrix.git == 'hidden'
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if (Test-Path 'C:\Program Files\Git') { Rename-Item 'C:\Program Files\Git' 'Git.hidden' }
+          New-Item -ItemType Directory -Force -Path $env:TRIPWIRE_DIR | Out-Null
+          foreach ($name in @('bash', 'sh')) {
+            $cmd = "@echo off`r`n>>""%~dp0hits.log"" echo %~n0 %*`r`necho Git Bash is hidden in this job: %~n0 must not run. 1>&2`r`nexit /b 97`r`n"
+            [IO.File]::WriteAllText((Join-Path $env:TRIPWIRE_DIR "$name.cmd"), $cmd, (New-Object Text.ASCIIEncoding))
+          }
+          $source = @"
+          using System; using System.IO;
+          public static class Tripwire {
+            public static int Main(string[] args) {
+              string self = System.Diagnostics.Process.GetCurrentProcess().MainModule.FileName;
+              File.AppendAllText(Path.Combine(Path.GetDirectoryName(self), "hits.log"),
+                Path.GetFileNameWithoutExtension(self) + " " + String.Join(" ", args) + Environment.NewLine);
+              Console.Error.WriteLine("Git Bash is hidden in this job: bash must not run.");
+              return 97;
+            }
+          }
+          "@
+          try {
+            Add-Type -TypeDefinition $source -OutputAssembly (Join-Path $env:TRIPWIRE_DIR 'bash.exe') -OutputType ConsoleApplication
+            Copy-Item (Join-Path $env:TRIPWIRE_DIR 'bash.exe') (Join-Path $env:TRIPWIRE_DIR 'sh.exe')
+          } catch {
+            Write-Warning "Could not build the bash.exe tripwire; the .cmd ones still stand: $_"
+          }
+          Add-Content -Path $env:GITHUB_PATH -Value $env:TRIPWIRE_DIR
+
+      - name: Shells on this runner
+        run: |
+          Get-Command bash, sh, git, pwsh, powershell -All -ErrorAction SilentlyContinue | Format-Table Name, Source -AutoSize | Out-String -Width 200
+          if ('${{ matrix.git }}' -eq 'hidden') {
+            if (Test-Path 'C:\Program Files\Git\bin\bash.exe') { throw 'Git Bash is still in place' }
+            $git = Get-Command git -All -ErrorAction SilentlyContinue
+            if ($git) { Write-Warning "git is still on PATH: $($git.Source -join ', ')" }
+          } elseif (-not (Test-Path 'C:\Program Files\Git\bin\bash.exe')) { throw 'Git Bash is missing from this runner image' }
+
+      - name: Smoke ${{ matrix.host }}
+        env:
+          OVSMOKE_GIT: ${{ matrix.git }}
+          OVSMOKE_PS: ${{ matrix.ps }}
+          OVSMOKE_ARTIFACTS: ${{ runner.temp }}\ovsmoke-artifacts
+        run: node .github/scripts/windows-smoke/run-host.mjs ${{ matrix.host }}
+
+      - name: Nothing called bash
+        if: always() && matrix.git == 'hidden'
+        run: |
+          $log = Join-Path $env:TRIPWIRE_DIR 'hits.log'
+          if (Test-Path $log) {
+            Get-Content $log
+            throw 'bash or sh was called while Git Bash was hidden (calls above)'
+          }
+
+      - name: Restore Git
+        if: always()
+        shell: powershell
+        run: |
+          if (Test-Path 'C:\Program Files\Git.hidden') { Rename-Item 'C:\Program Files\Git.hidden' 'Git' }
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: ovsmoke-${{ matrix.host }}-git-${{ matrix.git }}-ps-${{ matrix.ps }}
+          path: ${{ runner.temp }}\ovsmoke-artifacts
+          retention-days: 7
+          if-no-files-found: warn
