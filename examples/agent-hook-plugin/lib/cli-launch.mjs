@@ -51,12 +51,14 @@ function defaultReadText(file) {
  * The JavaScript entry an npm cmd-shim starts, or null.
  *
  * cmd-shim writes `"%_prog%"  "%dp0%\node_modules\<pkg>\<bin>.js" %*`
- * (older releases `"%~dp0\node_modules\..."`). A shim that does not start
- * node (a native binary behind it) yields null and is run through cmd.exe.
+ * (older releases and pnpm/yarn's @zkochan/cmd-shim `"%~dp0\..."`), after
+ * the `IF EXIST "%dp0%\node.exe"` test they all write. Anything else (a
+ * native binary behind the shim, a hand-written wrapper that sets its own
+ * environment) yields null and is run through cmd.exe.
  */
 export function npmShimEntry(cmdFile, { readText = defaultReadText } = {}) {
   const text = readText(cmdFile);
-  if (!text || !/\bnode(\.exe)?\b/iu.test(text)) return null;
+  if (!text || !/\bIF EXIST "%~?dp0%?\\node\.exe"/iu.test(text)) return null;
   const match = /"%~?dp0%?\\([^"%]+\.(?:c|m)?js)"/iu.exec(text);
   if (!match) return null;
   return path.win32.join(path.win32.dirname(cmdFile), match[1]);

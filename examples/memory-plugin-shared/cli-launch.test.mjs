@@ -36,6 +36,13 @@ test("an npm cmd-shim runs its JS entry with the current Node, no shell", () => 
   });
 });
 
+test("a hand-written .cmd wrapper that starts node runs as itself, keeping the environment it sets", () => {
+  const wrapper = `set "CLAUDE_CONFIG_DIR=%USERPROFILE%\\.claude-work"\r\nnode "%~dp0\\node_modules\\@anthropic-ai\\claude-code\\cli.js" %*\r\n`;
+  const entry = `${NPM}\\node_modules\\@anthropic-ai\\claude-code\\cli.js`;
+  const launch = resolveCliLaunch("claude-work", win([`${NPM}\\claude-work.cmd`, entry], { [`${NPM}\\claude-work.cmd`]: wrapper }));
+  assert.deepEqual([launch.kind, launch.file], ["cmd", `${NPM}\\claude-work.cmd`]);
+});
+
 test("another .cmd runs through cmd.exe /d /s /c with quoted arguments; .ps1 never", () => {
   const launch = resolveCliLaunch("dsh", win([`${NPM}\\dsh.cmd`, `${NPM}\\dsh.ps1`]));
   assert.equal(launch.kind, "cmd");
