@@ -22,29 +22,6 @@ function capture() {
   return { lines, io: { stdout: stream, stderr: stream, color: false } };
 }
 
-/** install.sh's copy_agent_integration (install.sh:2766-2795), enough for a test bundle. */
-function fakeAssemble(ctx, { host, destName }) {
-  const source = path.join(EXAMPLES, "agent-hook-plugin");
-  const dest = ctx.paths.integration(destName);
-  const drop = new Set([".claude-plugin", ".codex-plugin", ".mcp.json", "hooks", "commands", "mods", "node_modules", ".git"]
-    .map((name) => path.join(source, name)));
-  drop.add(path.join(source, "scripts", "statusline.mjs"));
-  drop.add(path.join(source, "hosts", host, "fixtures"));
-  const previous = ctx.readText(path.join(dest, "integration.json"));
-  ctx.remove(dest);
-  ctx.copyDir(source, dest, {
-    filter: (file) => {
-      if (drop.has(file)) return false;
-      // Other hosts' directories go; files directly under hosts/ stay.
-      const rel = path.relative(path.join(source, "hosts"), file);
-      if (rel.startsWith("..") || !rel || rel.split(path.sep)[0] === host) return true;
-      return rel.includes(path.sep) ? true : !fs.statSync(file).isDirectory();
-    },
-  });
-  if (previous !== null) ctx.writeText(path.join(dest, "integration.json"), previous);
-  return dest;
-}
-
 /** A context over a real temp home on the running OS. */
 function realSetup(t, id, { env = {}, lang = "en" } = {}) {
   const home = fs.mkdtempSync(path.join(tmpdir(), `ov-${id}-`));
@@ -56,13 +33,10 @@ function realSetup(t, id, { env = {}, lang = "en" } = {}) {
     },
   });
   const { lines, io } = capture();
-  const bundle = { mode: "dev", root: EXAMPLES, plannedRoot: EXAMPLES, ensure: async () => EXAMPLES };
+  const bundle = { mode: "dev", root: EXAMPLES, plannedRoot: EXAMPLES, ensure: async () => EXAMPLES, dir: (s) => path.join(EXAMPLES, s) };
   const ctx = createContext({ platform, lang, io, bundle, state: { sourceMode: "dev" } });
   const spec = harness(id);
   const sel = { id, publicId: id, spec, bin: null, label: spec.label, paths: resolveHarnessPaths(platform, spec) };
-  const saved = { ...deps };
-  deps.assemble = async (c, options) => fakeAssemble(c, options);
-  t.after(() => Object.assign(deps, saved));
   return { home, platform, ctx, sel, lines };
 }
 

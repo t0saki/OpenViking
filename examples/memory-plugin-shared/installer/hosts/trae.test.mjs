@@ -31,32 +31,12 @@ function selection(platform, id) {
   return { id, publicId: id, spec, bin: null, label: spec.label, paths: resolveHarnessPaths(platform, spec) };
 }
 
-/** Assemble by copying the checkout's hook plugin with only this host's directory (install.sh:2766-2795). */
-function useCheckoutAssemble(t) {
-  const saved = { ...deps };
-  t.after(() => Object.assign(deps, saved));
-  deps.assemble = async (ctx, { host, destName }) => {
-    const source = path.join(EXAMPLES, "agent-hook-plugin");
-    const dest = ctx.paths.integration(destName);
-    ctx.remove(dest);
-    ctx.copyDir(source, dest, {
-      filter: (file) => {
-        const rel = path.relative(source, file).split(path.sep);
-        if (["node_modules", ".git", ".claude-plugin", ".codex-plugin", "hooks", "commands", "mods"].includes(rel[0])) return false;
-        return !(rel[0] === "hosts" && rel.length === 2 && rel[1] !== host && fs.statSync(file).isDirectory());
-      },
-    });
-    return dest;
-  };
-}
-
 function realSetup(t, id, lines = []) {
   const home = fs.mkdtempSync(path.join(tmpdir(), `ov-${id}-`));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const platform = createPlatform({ os: "linux", env: { ...process.env, HOME: home, OPENVIKING_HOME: "", OPENVIKING_INSTALL_SITE: "" } });
-  const bundle = { mode: "dev", root: EXAMPLES, plannedRoot: EXAMPLES, ensure: async () => EXAMPLES };
+  const bundle = { mode: "dev", root: EXAMPLES, plannedRoot: EXAMPLES, ensure: async () => EXAMPLES, dir: (s) => path.join(EXAMPLES, s) };
   const ctx = createContext({ platform, io: quietIo(lines), bundle, state: { sourceMode: "dev" } });
-  useCheckoutAssemble(t);
   return { home, ctx, sel: selection(platform, id) };
 }
 
