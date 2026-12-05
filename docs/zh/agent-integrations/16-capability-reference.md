@@ -566,7 +566,7 @@ irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1 | iex
 
 Windows 上（Beta）安装器接受同样的选项，支持的 Agent 也和 macOS、Linux 上一样。Windows 自带的 PowerShell 即可运行，不需要 WSL、Git for Windows 或管理员权限。有几处不同：
 
-- 本文档中的 `~` 指 `%USERPROFILE%`，连接信息保存在 `%USERPROFILE%\.openviking\ovcli.conf`。
+- 本文档中的 `~` 指 `%USERPROFILE%`，连接信息保存在 `%USERPROFILE%\.openviking\ovcli.conf`。在 PowerShell 命令中，把页面上的 `~` 换成 `$HOME`，例如 `node $HOME/.config/opencode/plugins/openviking/scripts/ov-memory-doctor.mjs`。
 - Windows 文件没有 `0600` 权限位：安装器写入的文件沿用用户目录的权限，其他用户无法访问；`ovcli.conf` 及其备份另外限制为只有你的账户可以访问。
 - 需要 Node.js 22 或更高版本。没有 Node.js 或版本过低时，安装器会提出安装最新 LTS：普通会话下为当前用户装到 `%LOCALAPPDATA%\OpenViking\node`，以管理员身份运行 PowerShell 时用 winget 为所有用户安装。带 `--yes` 或没有终端时，只有加上 `--install-node` 才会安装。装好 Node.js 后，先关闭并重新打开终端和编辑器，再重启 Agent，它们才能找到 `node`。
 - 直接 `irm ... | iex` 无法带选项，可以先设置对应的环境变量：`OPENVIKING_YES=1`、`OPENVIKING_HARNESS`、`OPENVIKING_URL`、`OPENVIKING_API_KEY`、`OPENVIKING_LANG`、`OPENVIKING_INSTALL_NODE=1`。

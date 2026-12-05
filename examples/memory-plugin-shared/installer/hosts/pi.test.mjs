@@ -8,7 +8,8 @@ import test from "node:test";
 import { harness } from "../catalog.mjs";
 import { WriteBeforeConfirmError, createContext } from "../context.mjs";
 import { resolveHarnessPaths } from "../detect.mjs";
-import { createPlatform, memoryProbe } from "../platform.mjs";
+import { createPlatform } from "../platform.mjs";
+import { memoryProbe } from "../../testing/memory-probe.mjs";
 import { createPiHost, listsExtensionPackage, piRemoveHint, versionAtLeast } from "./pi.mjs";
 
 // Skipped on Windows: the fake CLIs here are #! scripts on a ":"-separated PATH,

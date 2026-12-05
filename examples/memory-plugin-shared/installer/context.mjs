@@ -45,6 +45,21 @@ export class WriteBeforeConfirmError extends Error {
   }
 }
 
+/** A Windows directory another process holds open (an agent that is running). */
+export class BusyDirectoryError extends Error {
+  constructor(dir, cause) {
+    super(`${dir} is in use: ${cause?.message || cause}`);
+    this.name = "BusyDirectoryError";
+    this.code = "OV_BUSY_DIRECTORY";
+    this.dir = dir;
+    this.cause = cause;
+  }
+}
+
+export function busyOr(platform, error, dir) {
+  return platform.isTransientFsError(error) ? new BusyDirectoryError(dir, error) : error;
+}
+
 const COLORS = { info: "\u001b[0;32m", warn: "\u001b[1;33m", error: "\u001b[0;31m", ask: "\u001b[0;36m", bold: "\u001b[1m", reset: "\u001b[0m" };
 // The prefixes install.sh prints (install.sh:194-200).
 const PREFIX = { info: "==>", warn: "!! ", error: "xx ", ask: "?? " };
@@ -229,7 +244,6 @@ export function createContext({
       agentIntegrations: platform.path.join(platform.ovHome, "agent-integrations"),
       sharedRuntime: platform.path.join(platform.ovHome, "agent-integrations", "memory-plugin-shared"),
       bundleDir: platform.path.join(platform.ovHome, "memory-plugin-marketplace"),
-      engineCopy: platform.path.join(platform.ovHome, "installer"),
       integration: (name) => platform.path.join(platform.ovHome, "agent-integrations", name),
     }),
 
@@ -276,11 +290,40 @@ export function createContext({
       guard("copy into", dest);
       copyTree(platform, src, dest, { force: true, filter: filter || (() => true) });
     },
-    /** Replace `dest` with the staged directory `staged` (both on one volume). */
-    swapDir(staged, dest) {
+    /**
+     * Put `staged` in place of `dest` (both on one volume).
+     *
+     * The old tree is renamed to `aside` first instead of deleted: Windows
+     * refuses to rename a directory while a process holds a file in it or has
+     * it as its working directory, and that refusal happens before anything
+     * changed, whereas a recursive delete would stop half way. A refusal that
+     * outlasts the short retry is a BusyDirectoryError (win32 only; elsewhere
+     * the error is thrown as is). A host passes an `aside` outside its plugin
+     * discovery directory so a leftover is never loaded.
+     *
+     * @returns {string|null} the aside path when `keepAside` and an old tree existed
+     */
+    swapDir(staged, dest, { aside = `${dest}.previous.${process.pid}`, keepAside = false } = {}) {
       guard("replace", dest);
-      retryTransient(platform, () => fsImpl.rmSync(dest, { recursive: true, force: true }));
-      retryTransient(platform, () => fsImpl.renameSync(staged, dest));
+      fsImpl.rmSync(aside, { recursive: true, force: true });
+      let moved = false;
+      try {
+        retryTransient(platform, () => fsImpl.renameSync(dest, aside));
+        moved = true;
+      } catch (error) {
+        if (error.code !== "ENOENT") throw busyOr(platform, error, dest);
+      }
+      try {
+        fsImpl.mkdirSync(platform.path.dirname(dest), { recursive: true });
+        retryTransient(platform, () => fsImpl.renameSync(staged, dest));
+      } catch (error) {
+        if (moved) fsImpl.renameSync(aside, dest);
+        throw busyOr(platform, error, dest);
+      }
+      if (!moved) return null;
+      if (keepAside) return aside;
+      try { fsImpl.rmSync(aside, { recursive: true, force: true }); } catch {}
+      return null;
     },
     /** Restrict a credentials file to the current user (chmod 600 / best-effort icacls). */
     restrictToUser(file) { guard("restrict", file); return platform.restrictToUser(file); },

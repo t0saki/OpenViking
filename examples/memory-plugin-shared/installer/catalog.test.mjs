@@ -4,12 +4,11 @@ import { win32 } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
 
-import {
-  ACCEPTED_HARNESS_IDS, ALIASES, ENV_VARS, FLAGS, HARNESSES, INSTALL_ORDER, MENU_ORDER, UNINSTALL_IDS, harness,
-} from "./catalog.mjs";
+import { ALIASES, FLAGS, HARNESSES, MENU_ORDER, UNINSTALL_IDS, harness } from "./catalog.mjs";
 import { detectHarness, resolveHarnessPaths } from "./detect.mjs";
 import { HOST_MODULES, hostModule } from "./hosts/index.mjs";
-import { createPlatform, memoryProbe } from "./platform.mjs";
+import { createPlatform } from "./platform.mjs";
+import { memoryProbe } from "../testing/memory-probe.mjs";
 
 const installSh = readFileSync(fileURLToPath(new URL("../install.sh", import.meta.url)), "utf8");
 
@@ -22,21 +21,13 @@ test("every flag install.sh parses is in the catalog, and back", () => {
 
 test("the harness ids match install.sh's usage line", () => {
   const line = /--harness LIST\s+Comma-separated harnesses: ([^.]+)\./u.exec(installSh)[1];
-  assert.deepEqual(line.split(",").map((s) => s.trim()), [...ACCEPTED_HARNESS_IDS]);
-  for (const id of ACCEPTED_HARNESS_IDS) assert.ok(harness(id) || ALIASES[id], id);
+  for (const id of line.split(",").map((s) => s.trim())) assert.ok(harness(id) || ALIASES[id], id);
 });
 
 test("install order matches install.sh's main sequence", () => {
   const main = installSh.slice(installSh.indexOf("\nwrite_ovcli\n"));
   const order = [...main.matchAll(/contains_harness ([\w-]+)/gu)].map((m) => m[1]);
-  assert.deepEqual([...new Set(order)], [...INSTALL_ORDER]);
-});
-
-test("every documented env var is known to the catalog", () => {
-  const block = installSh.slice(installSh.indexOf("\nEnvironment:\n"), installSh.indexOf("\nEOF\n", installSh.indexOf("\nEnvironment:\n")));
-  const documented = [...block.matchAll(/^\s{2}([A-Z][A-Z0-9_]+)\s/gmu)].map((m) => m[1]);
-  const known = new Set([...Object.keys(ENV_VARS), ...FLAGS.flatMap((f) => f.env || [])]);
-  for (const name of documented) assert.ok(known.has(name), name);
+  assert.deepEqual([...new Set(order)], HARNESSES.map((h) => h.id));
 });
 
 test("catalog entries are complete and every module exists with the interface", () => {

@@ -4,7 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 
-import { WriteBeforeConfirmError, createContext, localStamp } from "./context.mjs";
+import { BusyDirectoryError, WriteBeforeConfirmError, createContext, localStamp } from "./context.mjs";
 import { createPlatform } from "./platform.mjs";
 
 function setup(t, extraEnv = {}) {
@@ -90,6 +90,26 @@ test("runCli logs argv, passes env and stdin, and reports a missing CLI", async 
   assert.equal(ctx.hasCli("openviking-no-such-cli"), false);
 });
 
+test("swapDir on win32: a held dest is a BusyDirectoryError and is never deleted; a staged tree that cannot move in brings the old one back", () => {
+  const calls = [];
+  let failOn = "C:\\dest";
+  const fsImpl = {
+    rmSync: (target) => calls.push(["rm", target]),
+    mkdirSync: () => {},
+    renameSync: (from, to) => {
+      calls.push(["rename", from, to]);
+      if (from === failOn) throw Object.assign(new Error(`EBUSY: resource busy or locked, rename '${from}'`), { code: "EBUSY" });
+    },
+  };
+  const ctx = createContext({ platform: createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\U" } }), fsImpl, io: { stdout: { write() {} }, stderr: { write() {} } } });
+  ctx.confirm();
+  assert.throws(() => ctx.swapDir("C:\\staged", "C:\\dest", { aside: "C:\\aside" }), (error) => error instanceof BusyDirectoryError && error.dir === "C:\\dest");
+  assert.deepEqual(calls.filter(([op]) => op === "rm"), [["rm", "C:\\aside"]]);
+  failOn = "C:\\staged";
+  assert.throws(() => ctx.swapDir("C:\\staged", "C:\\dest", { aside: "C:\\aside" }), BusyDirectoryError);
+  assert.deepEqual(calls.at(-1), ["rename", "C:\\aside", "C:\\dest"]);
+});
+
 test("localStamp matches date +%Y%m%d-%H%M%S", () => {
   assert.equal(localStamp(new Date(2026, 0, 2, 3, 4, 5)), "20260102-030405");
 });
@@ -118,7 +138,7 @@ test("runCli timeout on win32 ends the whole tree with taskkill and settles on e
   const { EventEmitter } = await import("node:events");
   const { PassThrough } = await import("node:stream");
   const { win32 } = await import("node:path");
-  const { memoryProbe } = await import("./platform.mjs");
+  const { memoryProbe } = await import("../testing/memory-probe.mjs");
   const killed = [];
   const platform = createPlatform({
     os: "win32",

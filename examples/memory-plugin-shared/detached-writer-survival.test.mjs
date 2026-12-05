@@ -205,8 +205,11 @@ async function waitFor(predicate, ms) {
 
 test("the worker's write arrives after a plain Node parent has exited", { skip: SKIP }, async (t) => {
   await withWriter(t, async ({ batches, input, env }) => {
-    // The hook answers (nothing, for qoder's stop) and exits; the turn is the worker's to send.
+    // The hook answers (nothing, for qoder's stop) and exits; the turn is the
+    // worker's to send. Held so a hook that sent it itself would give up instead.
+    const lock = holdLock(env);
     const result = expectExit(await runHookScript(HOOK, { argv: ["stop", "qoder"], input, env, inheritOpenVikingEnv: false }));
+    rmSync(lock, { recursive: true, force: true });
     assert.equal(result.stdout, "");
     assert.ok(await waitFor(() => batches.length > 0, 15_000), "the detached worker never sent the turn");
     assert.equal(batches[0].body.messages.length, 3);

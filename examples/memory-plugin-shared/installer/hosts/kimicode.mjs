@@ -23,7 +23,6 @@ import {
   nodeCheck,
   nodeCommandHint,
   quitAndRerun,
-  replaceDir,
   rerunText,
   restoreAside,
   sharedSteps,
@@ -125,7 +124,7 @@ export function createKimicodeHost(deps = sharedSteps) {
         ctx.remove(staged);
         ctx.mkdir(staged);
         ctx.copyDir(installLibFile("kimicode-plugin.mjs"), p.join(staged, "kimicode-plugin.mjs"));
-        aside = replaceDir(ctx, staged, persisted, { aside: `${persisted}.previous.${process.pid}`, keepAside: true });
+        aside = ctx.swapDir(staged, persisted, { keepAside: true });
 
         const result = await ctx.runNode(p.join(persisted, "kimicode-plugin.mjs"), ["install", sel.paths.home, bundle]);
         if (result.status !== 0) {

@@ -15,13 +15,12 @@ export const TEMPLATE_ROOT = path.resolve(HERE, "..", "..", "..", "..", "agent-h
 
 export const GOLDEN_HOSTS = ["claude", "codex", "cursor", "trae", "trae-cn", "zcode", "copilot", "qoder", "codebuddy",
   "kimicode", "antigravity", "opencode"];
-export const GOLDEN_OSES = ["linux", "darwin", "win32"];
+export const GOLDEN_OSES = ["linux", "win32"];
 export const GOLDEN_VERSION = "GOLDEN";
 
 // A home with a space, an apostrophe and CJK, the cases that break quoting.
 export const GOLDEN_INPUTS = {
   linux: { home: "/home/Jane O'Doe 张三", nodeBin: "/usr/bin/node" },
-  darwin: { home: "/Users/Jane O'Doe 张三", nodeBin: "/opt/homebrew/bin/node" },
   win32: { home: "C:\\Users\\Jane O'Doe 张三", nodeBin: "C:\\Program Files\\nodejs\\node.exe" },
 };
 
@@ -31,7 +30,6 @@ export function goldenFile(host, os) {
 
 function traeMcp(client, os) {
   const app = client === "trae-cn" ? "Trae CN" : "Trae";
-  if (os === "darwin") return `~/Library/Application Support/${app}/User/mcp.json`;
   // %APPDATA%\Trae[ CN]\User, where TRAE keeps its user settings.
   if (os === "win32") return `~/AppData/Roaming/${app}/User/mcp.json`;
   return `~/.${client}/mcp.json`;

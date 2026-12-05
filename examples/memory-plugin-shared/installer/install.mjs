@@ -37,7 +37,7 @@ import {
   addDetectedTraecodeAlias, binLabel, buildSelections, initialState, refreshAvailable,
   selectCompatibleBins, selectDshProfile, selectHarnesses, validateSelectedBins, validateSelectedHarnesses,
 } from "./selection.mjs";
-import { copyEngine, installCommand, removeEngineCopyIfUnused, rerunCommand } from "./self-copy.mjs";
+import { installCommand } from "./self-copy.mjs";
 import { removeSharedRuntimeIfUnused } from "./steps/agent-integration.mjs";
 import { checkServer, gatherCredentials, writeOvcli } from "./steps/ovcli.mjs";
 import { NEXT_STEPS_ORDER, printSummary } from "./summary.mjs";
@@ -54,24 +54,29 @@ const BARE_NODE_HOSTS = new Set(["claude", "codex", "codebuddy", "qoder", "kimic
 /**
  * win32: the launcher may run the engine with a node other than the first
  * one on PATH, which is the one hooks and configs get. install.sh checks the
- * node it registers (install.sh:4315-4325); this checks that one too.
+ * node it registers (install.sh:4315-4325); this checks that one too, on the
+ * PATH a restarted agent gets when the launcher passes it
+ * (OPENVIKING_AGENT_PATH): the engine's own PATH has the chosen node first.
  * Returns null when it is fine, else the platform with the running node as
  * nodeBin and what was found.
  */
 export function checkPathNode(platform) {
-  if (!platform.isWindows || !platform.nodeBin || platform.samePath(platform.nodeBin, platform.execPath)) return null;
+  if (!platform.isWindows) return null;
+  const agentPath = platform.getEnv("OPENVIKING_AGENT_PATH");
+  const nodeBin = agentPath ? platform.which("node", { pathValue: agentPath }) : platform.nodeBin;
+  if (!nodeBin || platform.samePath(nodeBin, platform.execPath)) return null;
   // The runtime's own floor: the global fetch the hooks use (install.sh:4317).
   const floor = Number(VERSION_FLOORS.node.posix.split(".")[0]);
   let version = "";
   try {
-    const result = platform.spawnSync(platform.nodeBin, ["-p", "process.versions.node"], { encoding: "utf8", windowsHide: true });
+    const result = platform.spawnSync(nodeBin, ["-p", "process.versions.node"], { encoding: "utf8", windowsHide: true });
     if (result?.status === 0) version = String(result.stdout || "").trim();
   } catch {}
   const major = Number(/^(\d+)\./u.exec(version)?.[1]);
   if (major >= floor) return null;
   return {
     platform: Object.freeze({ ...platform, nodeBin: platform.execPath }),
-    found: platform.nodeBin,
+    found: nodeBin,
     version: /^\d+\.\d+\.\d+$/u.test(version) ? version : "",
     // What to install instead: the launcher's floor.
     floor: Number(VERSION_FLOORS.node.win32.split(".")[0]),
@@ -263,10 +268,9 @@ export async function main({ argv = process.argv.slice(2), platform: given, io: 
     const state = {
       connection: null, release: { version: "", bundleUrl: "", sha256: "", gitUrl: "" }, downloadBase: "",
       claudeMarketplaceUrl: "", codexGitUrl: "", sourceMode: "", statusline: options.statusline || "",
-      cliPrefix: "", dshProfile: "", dshDesktopCli: "", selection: null, selections: [],
+      cliPrefix: "", dshProfile: "", selection: null, selections: [],
       downloadBases: downloadBases(platform),
       installCommand: installCommand(platform, installSite(platform)),
-      rerunCommand: rerunCommand(platform, installSite(platform)),
     };
     const ctx = createContext({
       platform, lang, options, state, ui,
@@ -341,7 +345,6 @@ export async function main({ argv = process.argv.slice(2), platform: given, io: 
       if (selection.selected.includes("cli")) {
         ctx.info(`${t("The CLI is removed with:", "CLI 用这条命令卸载：")} npm uninstall -g ${CLI_PACKAGE}`);
       }
-      removeEngineCopyIfUnused(ctx);
       return 0;
     }
 
@@ -404,10 +407,6 @@ export async function main({ argv = process.argv.slice(2), platform: given, io: 
     if (state.release.gitUrl) state.codexGitUrl = state.release.gitUrl;
     run.stage = "credentials";
     writeOvcli(ctx, state.connection);
-    if (platform.isWindows) {
-      run.stage = "engine copy";
-      copyEngine(ctx, { root: engine.root });
-    }
 
     // ---- installs, in install order (install.sh:4348-4377) ----
     for (const sel of selections) {

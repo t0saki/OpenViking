@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import { HOST_SKILLS, harness } from "../catalog.mjs";
 import { createContext } from "../context.mjs";
 import { detectHarness, resolveHarnessPaths } from "../detect.mjs";
-import { createPlatform, memoryProbe } from "../platform.mjs";
+import { createPlatform } from "../platform.mjs";
+import { memoryProbe } from "../../testing/memory-probe.mjs";
 import * as hostJsonConfig from "../../lib/install/host-json-config.mjs";
 import copilot, { otherOpenVikingHookFiles } from "./copilot.mjs";
 import { deps } from "./cursor.mjs";
@@ -41,24 +42,8 @@ function realSetup(t, { env = {}, lines = [] } = {}) {
   const home = fs.mkdtempSync(path.join(tmpdir(), "ov-copilot-"));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const platform = createPlatform({ os: "linux", env: { ...process.env, HOME: home, OPENVIKING_HOME: "", COPILOT_HOME: "", ...env } });
-  const bundle = { mode: "dev", root: EXAMPLES, plannedRoot: EXAMPLES, ensure: async () => EXAMPLES };
+  const bundle = { mode: "dev", root: EXAMPLES, plannedRoot: EXAMPLES, ensure: async () => EXAMPLES, dir: (s) => path.join(EXAMPLES, s) };
   const ctx = createContext({ platform, io: quietIo(lines), bundle, state: { sourceMode: "dev" } });
-  const saved = { ...deps };
-  t.after(() => Object.assign(deps, saved));
-  // install.sh:2766-2795, with only this host's directory.
-  deps.assemble = async (c, { host, destName }) => {
-    const source = path.join(EXAMPLES, "agent-hook-plugin");
-    const dest = c.paths.integration(destName);
-    c.remove(dest);
-    c.copyDir(source, dest, {
-      filter: (file) => {
-        const rel = path.relative(source, file).split(path.sep);
-        if (["node_modules", ".git", ".claude-plugin", ".codex-plugin", "hooks", "commands", "mods"].includes(rel[0])) return false;
-        return !(rel[0] === "hosts" && rel.length === 2 && rel[1] !== host && fs.statSync(file).isDirectory());
-      },
-    });
-    return dest;
-  };
   return { home, ctx, sel: selection(platform) };
 }
 
@@ -279,7 +264,7 @@ test("win32: next steps are PowerShell commands that keep the profile name out o
     assert.equal(step.next, "start a new Copilot session");
     assert.equal(step.verify, 'node "$env:USERPROFILE\\.openviking\\agent-integrations\\copilot\\scripts\\ov-memory-doctor.mjs"');
     assert.equal(step.uninstall,
-      'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness copilot');
+      '& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness copilot');
   }
 });
 

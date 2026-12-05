@@ -57,7 +57,7 @@ export function cleanZcodeConfig(text, { isWindows, ownsHook = hostJsonConfig.ow
 export default createConfigHost({
   ids: ["zcode"],
   kind: "zcode",
-  sessionStart: { key: "SessionStart", arg: "session-start" },
+  sessionStart: { key: "SessionStart" },
   planPaths: (ctx, sel) => [sel.paths.config, sel.paths.hooks, sel.paths.mcp, ctx.paths.integration("zcode")],
   configFiles: (ctx, sel) => ({ hooks: sel.paths.config, mcp: sel.paths.config }),
   writeConfigs(ctx, sel, root) {

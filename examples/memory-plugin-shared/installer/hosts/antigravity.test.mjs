@@ -4,15 +4,17 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 
 import { ownsHook } from "../../lib/install/host-json-config.mjs";
+import { antigravityLauncher } from "../../lib/install/registrations.mjs";
 import { harness } from "../catalog.mjs";
 import { WriteBeforeConfirmError, createContext } from "../context.mjs";
 import { detectHarness, resolveHarnessPaths } from "../detect.mjs";
-import { copyTree, createPlatform, memoryProbe } from "../platform.mjs";
+import { copyTree, createPlatform } from "../platform.mjs";
+import { memoryProbe } from "../../testing/memory-probe.mjs";
 import {
-  antigravityFindsNode, antigravityNext, createAntigravityHost, launcherSource, parseVersion, quotedNodeNotice, renderAntigravityPlugin, userHasOpenVikingServer,
+  antigravityFindsNode, antigravityNext, createAntigravityHost, parseVersion, quotedNodeNotice, registrationsFromHooks, renderAntigravityPlugin, userHasOpenVikingServer,
 } from "./antigravity.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -202,13 +204,13 @@ test("win32 render: cmd-safe relative hook literal, launchers by file URL, forwa
   const platform = winPlatform();
   const root = `${WIN_HOME}\\.openviking\\agent-integrations\\antigravity`;
   const pluginDir = `${WIN_HOME}\\.gemini\\config\\plugins\\openviking-memory`;
-  const rendered = renderAntigravityPlugin({ platform, template: TEMPLATE, root, pluginDir, nodeBin: platform.nodeBin, version: "1.2.3" });
+  const rendered = renderAntigravityPlugin({ platform, template: TEMPLATE, root, nodeBin: platform.nodeBin, version: "1.2.3" });
   const events = rendered.hooks["openviking-memory"];
   assert.equal(events.SessionStart[0].command, "node ./scripts/hook.mjs session-start antigravity");
   assert.equal(events.PreToolUse[0].matcher, "*");
   assert.equal(events.PreToolUse[0].hooks[0].command, "node ./scripts/uri-guard.mjs antigravity");
   // No quote, no path and no env prefix reaches cmd.exe.
-  for (const reg of rendered.registrations.filter((r) => r.role === "hook")) {
+  for (const reg of registrationsFromHooks(platform, rendered.hooks, pluginDir)) {
     assert.doesNotMatch(reg.command, /["'%$\\]|OPENVIKING_/u);
     assert.equal(reg.form, "cmd");
     assert.equal(reg.cwd, pluginDir);
@@ -219,18 +221,18 @@ test("win32 render: cmd-safe relative hook literal, launchers by file URL, forwa
   const launcher = rendered.launchers["scripts/hook.mjs"];
   assert.match(launcher, /process\.env\.OPENVIKING_INTEGRATION_ID = "openviking-memory";/u);
   assert.match(launcher, /OPENVIKING_INTEGRATION_VERSION = "1\.2\.3";/u);
-  assert.ok(launcher.includes('await import("file:///C:/Users/Jane%20O\'Doe%20%E5%BC%A0%E4%B8%89/.openviking/agent-integrations/antigravity/scripts/hook.mjs");'));
+  assert.ok(launcher.includes(`await import(pathToFileURL(${JSON.stringify(`${root}\\scripts\\hook.mjs`)}).href);`));
   assert.deepEqual(rendered.mcp.mcpServers.openviking.command, "C:/Program Files/nodejs/node.exe");
   assert.deepEqual(rendered.mcp.mcpServers.openviking.args, ["C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/antigravity/servers/mcp-proxy.mjs"]);
 
-  const quoted = renderAntigravityPlugin({ platform, template: TEMPLATE, root, pluginDir, nodeBin: platform.nodeBin, version: "1.2.3", nodeOnPath: false });
+  const quoted = renderAntigravityPlugin({ platform, template: TEMPLATE, root, nodeBin: platform.nodeBin, version: "1.2.3", nodeOnPath: false });
   assert.equal(quoted.hooks["openviking-memory"].Stop[0].command, '"C:/Program Files/nodejs/node.exe" ./scripts/hook.mjs stop antigravity');
 });
 
 test("POSIX render keeps install.sh's env-prefixed literal", () => {
   const platform = createPlatform({ os: "linux", env: { HOME: "/home/Jane O'Doe 张三" }, probe: memoryProbe() });
   const root = "/home/Jane O'Doe 张三/.openviking/agent-integrations/antigravity";
-  const rendered = renderAntigravityPlugin({ platform, template: TEMPLATE, root, pluginDir: "/p", nodeBin: "/usr/bin/node", version: "1.2.3" });
+  const rendered = renderAntigravityPlugin({ platform, template: TEMPLATE, root, nodeBin: "/usr/bin/node", version: "1.2.3" });
   assert.equal(rendered.hooks["openviking-memory"].SessionStart[0].command,
     "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='1.2.3' OPENVIKING_HOOK_SOURCE='antigravity' "
     + "'/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/antigravity/scripts/hook.mjs' session-start antigravity # openviking-memory");
@@ -243,7 +245,7 @@ test("the launcher sets the identity, keeps argv and runs the target", (t) => {
   const target = path.join(dir, "real hook.mjs");
   writeFileSync(target, "process.stdout.write(JSON.stringify([process.argv.slice(2), process.env.OPENVIKING_INTEGRATION_ID, process.env.OPENVIKING_INTEGRATION_VERSION, process.env.OPENVIKING_HOOK_SOURCE]));\n");
   const launcher = path.join(dir, "hook.mjs");
-  writeFileSync(launcher, launcherSource({ version: "1.2.3", target: pathToFileURL(target).href }));
+  writeFileSync(launcher, antigravityLauncher({ version: "1.2.3", target }));
   const run = spawnSync(process.execPath, [launcher, "session-start", "antigravity"], { encoding: "utf8" });
   assert.equal(run.status, 0, run.stderr);
   assert.deepEqual(JSON.parse(run.stdout), [["session-start", "antigravity"], "openviking-memory", "1.2.3", "antigravity"]);
@@ -283,18 +285,16 @@ for (const home of WIN_HOMES) {
     const root = ctx.paths.integration("antigravity");
     assert.equal(root, `${home}\\.openviking\\agent-integrations\\antigravity`);
 
-    const rendered = renderAntigravityPlugin({ platform, template: TEMPLATE, root, pluginDir, nodeBin: platform.nodeBin, version: "1.2.3" });
+    const rendered = renderAntigravityPlugin({ platform, template: TEMPLATE, root, nodeBin: platform.nodeBin, version: "1.2.3" });
     const events = rendered.hooks["openviking-memory"];
     // The user name never reaches cmd.exe: the literal is relative to the plugin dir (cwd).
     assert.deepEqual(Object.keys(events).sort(), Object.keys(TEMPLATE["openviking-memory"]).sort());
-    for (const reg of rendered.registrations.filter((r) => r.role === "hook")) {
+    for (const reg of registrationsFromHooks(platform, rendered.hooks, pluginDir)) {
       assert.match(reg.command, /^node \.\/scripts\/(hook|uri-guard)\.mjs [a-z-]*\s?antigravity$/u);
       assert.equal(reg.cwd, pluginDir);
     }
-    // A Windows path's file URL on any OS (a POSIX-looking /C:/... resolves against the drive on Windows).
-    const url = pathToFileURL(`${root}\\scripts\\hook.mjs`, { windows: true }).href;
-    assert.ok(rendered.launchers["scripts/hook.mjs"].includes(`await import(${JSON.stringify(url)});`), rendered.launchers["scripts/hook.mjs"]);
-    assert.ok(rendered.launchers["scripts/uri-guard.mjs"].includes("/scripts/uri-guard.mjs\");"));
+    assert.ok(rendered.launchers["scripts/hook.mjs"].includes(JSON.stringify(`${root}\\scripts\\hook.mjs`)), rendered.launchers["scripts/hook.mjs"]);
+    assert.ok(rendered.launchers["scripts/uri-guard.mjs"].includes(JSON.stringify(`${root}\\scripts\\uri-guard.mjs`)));
     const forward = home.replaceAll("\\", "/");
     assert.deepEqual(rendered.mcp.mcpServers.openviking, {
       command: "C:/Program Files/nodejs/node.exe",
@@ -308,7 +308,7 @@ for (const home of WIN_HOMES) {
     assert.deepEqual(ctx.records.plan.at(-1).paths, [pluginDir, root]);
     const next = host.nextSteps(ctx, sel);
     assert.equal(next.verify, `node "$env:USERPROFILE\\.openviking\\agent-integrations\\antigravity\\scripts\\ov-memory-doctor.mjs"`);
-    assert.equal(next.uninstall, `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness antigravity`);
+    assert.equal(next.uninstall, `& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness antigravity`);
   });
 }
 
@@ -326,7 +326,7 @@ test("win32 detection: agy.exe in its installer's folder, agy on PATH, or the co
 test("win32 without node on PATH: quoted node.exe literal and the version-floor notices", () => {
   const platform = winPlatformFor(WIN_HOMES[0], { pathDirs: ["C:\\Windows"] });
   const root = `${WIN_HOMES[0]}\\.openviking\\agent-integrations\\antigravity`;
-  const rendered = renderAntigravityPlugin({ platform, template: TEMPLATE, root, pluginDir: "x", nodeBin: platform.nodeBin, version: "1", nodeOnPath: false });
+  const rendered = renderAntigravityPlugin({ platform, template: TEMPLATE, root, nodeBin: platform.nodeBin, version: "1", nodeOnPath: false });
   assert.equal(rendered.hooks["openviking-memory"].SessionStart[0].command, '"C:/Program Files/nodejs/node.exe" ./scripts/hook.mjs session-start antigravity');
 
   const en = createContext({ platform, lang: "en", io: quietIo });

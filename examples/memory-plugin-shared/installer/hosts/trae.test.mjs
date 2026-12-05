@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import { HOST_SKILLS, harness } from "../catalog.mjs";
 import { createContext } from "../context.mjs";
 import { detectHarness, resolveHarnessPaths } from "../detect.mjs";
-import { createPlatform, memoryProbe } from "../platform.mjs";
+import { createPlatform } from "../platform.mjs";
+import { memoryProbe } from "../../testing/memory-probe.mjs";
 import { deps } from "./cursor.mjs";
 import trae, { legacyMcpPath } from "./trae.mjs";
 
@@ -31,32 +32,12 @@ function selection(platform, id) {
   return { id, publicId: id, spec, bin: null, label: spec.label, paths: resolveHarnessPaths(platform, spec) };
 }
 
-/** Assemble by copying the checkout's hook plugin with only this host's directory (install.sh:2766-2795). */
-function useCheckoutAssemble(t) {
-  const saved = { ...deps };
-  t.after(() => Object.assign(deps, saved));
-  deps.assemble = async (ctx, { host, destName }) => {
-    const source = path.join(EXAMPLES, "agent-hook-plugin");
-    const dest = ctx.paths.integration(destName);
-    ctx.remove(dest);
-    ctx.copyDir(source, dest, {
-      filter: (file) => {
-        const rel = path.relative(source, file).split(path.sep);
-        if (["node_modules", ".git", ".claude-plugin", ".codex-plugin", "hooks", "commands", "mods"].includes(rel[0])) return false;
-        return !(rel[0] === "hosts" && rel.length === 2 && rel[1] !== host && fs.statSync(file).isDirectory());
-      },
-    });
-    return dest;
-  };
-}
-
 function realSetup(t, id, lines = []) {
   const home = fs.mkdtempSync(path.join(tmpdir(), `ov-${id}-`));
   t.after(() => fs.rmSync(home, { recursive: true, force: true }));
   const platform = createPlatform({ os: "linux", env: { ...process.env, HOME: home, OPENVIKING_HOME: "", OPENVIKING_INSTALL_SITE: "" } });
-  const bundle = { mode: "dev", root: EXAMPLES, plannedRoot: EXAMPLES, ensure: async () => EXAMPLES };
+  const bundle = { mode: "dev", root: EXAMPLES, plannedRoot: EXAMPLES, ensure: async () => EXAMPLES, dir: (s) => path.join(EXAMPLES, s) };
   const ctx = createContext({ platform, io: quietIo(lines), bundle, state: { sourceMode: "dev" } });
-  useCheckoutAssemble(t);
   return { home, ctx, sel: selection(platform, id) };
 }
 
@@ -307,7 +288,7 @@ test("win32: next steps are PowerShell-safe, en and zh", () => {
     next: "restart TRAE",
     updates: "re-run this installer",
     verify: 'node "$env:USERPROFILE\\.openviking\\agent-integrations\\trae\\scripts\\ov-memory-doctor.mjs"',
-    uninstall: 'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness trae',
+    uninstall: '& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness trae',
   });
   const zh = win32Setup("trae-cn", { home: CJK_HOME, lang: "zh" });
   const step = trae.nextSteps(zh.ctx, zh.sel);

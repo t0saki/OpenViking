@@ -4,44 +4,20 @@ import path from "node:path";
 import test from "node:test";
 
 import { harness } from "../catalog.mjs";
-import { createContext } from "../context.mjs";
 import { detectHarness } from "../detect.mjs";
-import { knownLocationsFor } from "../install.mjs";
-import { createPlatform, memoryProbe } from "../platform.mjs";
 import { marketplacePaths, renderMarketplaceHooks } from "../steps/marketplace-host.mjs";
 import codebuddy, { configDir, pluginRootIsSafe } from "./codebuddy.mjs";
 import { EXAMPLES, WIN_HOME, fakeSpawn, linuxCtx, selection, win32Ctx } from "./support.test.mjs";
 
 const JANE = "C:\\Users\\Jane Doe";
 const CJK = "C:\\Users\\张三";
-const NODE_EXE = "C:\\Program Files\\nodejs\\node.exe";
 const TEMPLATE_DIR = path.join(EXAMPLES, "agent-hook-plugin", "hosts", "codebuddy");
 const npmShim = (home) => `${home}\\AppData\\Roaming\\npm\\codebuddy.cmd`;
 
 /** A win32 context for one home over memoryProbe, spawn faked; `extra` overrides ctx members. */
-function winCodebuddy({ home = JANE, files = [], dirs = [], env = {}, respond, lang = "en", extra = {} } = {}) {
-  const probe = memoryProbe({ files, dirs, caseInsensitive: true, pathFlavour: path.win32 });
-  const platform = createPlatform({
-    os: "win32",
-    env: {
-      USERPROFILE: home, APPDATA: `${home}\\AppData\\Roaming`, LOCALAPPDATA: `${home}\\AppData\\Local`,
-      PATH: `C:\\Program Files\\nodejs;${home}\\AppData\\Roaming\\npm;C:\\Windows\\System32`, PATHEXT: ".COM;.EXE;.BAT;.CMD",
-      ComSpec: "C:\\Windows\\System32\\cmd.exe", SystemRoot: "C:\\Windows", ...env,
-    },
-    execPath: NODE_EXE,
-    probe,
-  });
-  const out = [];
-  const io = { stdout: { write: (s) => out.push(s) }, stderr: { write: (s) => out.push(s) }, color: false };
-  const fake = fakeSpawn(respond);
-  const bundleRoot = path.win32.join(platform.ovHome, "memory-plugin-marketplace");
-  const ctx = createContext({
-    platform, lang, io, spawnImpl: fake.spawn, knownLocations: knownLocationsFor(platform),
-    bundle: { mode: "archive", root: null, plannedRoot: bundleRoot, ensure: async () => bundleRoot },
-    state: { sourceMode: "archive" },
-  });
-  Object.assign(ctx, extra);
-  return { ctx, platform, out, calls: fake.calls, sel: selection(platform, "codebuddy") };
+function winCodebuddy({ home = JANE, files, dirs, env, respond, lang, extra } = {}) {
+  const r = win32Ctx({ home, files, dirs, env, respond, lang, extra });
+  return { ...r, sel: selection(r.platform, "codebuddy") };
 }
 
 test("plan names CodeBuddy's plugins dir and our integration dir (install.sh:4089-4091)", (t) => {
@@ -66,7 +42,7 @@ test("next steps: doctor and uninstall in the form each OS's shell takes", (t) =
   const { ctx: winCtx } = win32Ctx();
   const win = codebuddy.nextSteps(winCtx, selection(winCtx.platform, "codebuddy"));
   assert.equal(win.verify, `node "$env:USERPROFILE\\.openviking\\agent-integrations\\codebuddy\\marketplace\\openviking-memory\\agent-integrations\\codebuddy\\scripts\\ov-memory-doctor.mjs"`);
-  assert.match(win.uninstall, /^node "\$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install\.mjs" --uninstall --yes --harness codebuddy$/u);
+  assert.equal(win.uninstall, "& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness codebuddy");
 });
 
 for (const home of [JANE, CJK]) {
@@ -142,11 +118,11 @@ for (const home of [JANE, CJK]) {
     assert.ok(text.includes(`Remove-Item -Recurse -Force "${home}\\.codebuddy\\plugins\\cache\\openviking", "${integration}"`), text);
   });
 
-  test(`win32 (${home}): next steps quote the doctor's full path and name the engine copy for uninstall`, () => {
+  test(`win32 (${home}): next steps quote the doctor's full path and the launcher for uninstall`, () => {
     const { ctx, sel } = winCodebuddy({ home });
     const steps = codebuddy.nextSteps(ctx, sel);
     assert.equal(steps.verify, `node "$env:USERPROFILE\\.openviking\\agent-integrations\\codebuddy\\marketplace\\openviking-memory\\agent-integrations\\codebuddy\\scripts\\ov-memory-doctor.mjs"`);
-    assert.equal(steps.uninstall, `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness codebuddy`);
+    assert.equal(steps.uninstall, `& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness codebuddy`);
   });
 }
 

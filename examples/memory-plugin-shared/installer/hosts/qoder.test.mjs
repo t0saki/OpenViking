@@ -3,9 +3,6 @@ import { readFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { createContext } from "../context.mjs";
-import { knownLocationsFor } from "../install.mjs";
-import { createPlatform, memoryProbe } from "../platform.mjs";
 import { marketplaceRegistrations, renderMarketplaceHooks } from "../steps/marketplace-host.mjs";
 import qoder, { qoderClis, qoderExecAllowed } from "./qoder.mjs";
 import { EXAMPLES, WIN_HOME, fakeSpawn, linuxCtx, readCliLog, selection, win32Ctx } from "./support.test.mjs";
@@ -59,28 +56,9 @@ test("POSIX asks no version (install.sh does not); win32 reads it once before th
 const JANE = "C:\\Users\\Jane Doe";
 const CJK = "C:\\Users\\张三";
 
-function winQoder({ home = JANE, files = [], dirs = [], env = {}, respond, lang = "en", state = {} } = {}) {
-  const probe = memoryProbe({ files, dirs, caseInsensitive: true, pathFlavour: path.win32 });
-  const platform = createPlatform({
-    os: "win32",
-    env: {
-      USERPROFILE: home, APPDATA: `${home}\\AppData\\Roaming`, LOCALAPPDATA: `${home}\\AppData\\Local`,
-      PATH: `C:\\Program Files\\nodejs;${home}\\AppData\\Roaming\\npm;C:\\Windows\\System32`, PATHEXT: ".COM;.EXE;.BAT;.CMD",
-      ComSpec: "C:\\Windows\\System32\\cmd.exe", SystemRoot: "C:\\Windows", ...env,
-    },
-    execPath: "C:\\Program Files\\nodejs\\node.exe",
-    probe,
-  });
-  const out = [];
-  const io = { stdout: { write: (s) => out.push(s) }, stderr: { write: (s) => out.push(s) }, color: false };
-  const fake = fakeSpawn(respond);
-  const bundleRoot = path.win32.join(platform.ovHome, "memory-plugin-marketplace");
-  const ctx = createContext({
-    platform, lang, io, spawnImpl: fake.spawn, knownLocations: knownLocationsFor(platform),
-    bundle: { mode: "archive", root: null, plannedRoot: bundleRoot, ensure: async () => bundleRoot },
-    state: { sourceMode: "archive", ...state },
-  });
-  return { ctx, platform, out, calls: fake.calls, sel: selection(platform, "qoder") };
+function winQoder({ home = JANE, files, dirs, env, respond, lang, state } = {}) {
+  const r = win32Ctx({ home, files, dirs, env, respond, lang, state });
+  return { ...r, sel: selection(r.platform, "qoder") };
 }
 
 const nativeExe = (home) => `${home}\\.qoder\\bin\\qodercli\\qodercli.exe`;
@@ -104,13 +82,13 @@ for (const home of [JANE, CJK]) {
     assert.deepEqual(ctx.records.plan.map((entry) => entry.paths[0]), [`${home}\\.qoder\\plugins`, `${home}\\.qoder-cn\\plugins`]);
   });
 
-  test(`win32 (${home}): next steps name the doctor with a quoted full path and the engine copy for uninstall`, () => {
+  test(`win32 (${home}): next steps name the doctor with a quoted full path and the launcher for uninstall`, () => {
     const { ctx, sel } = winQoder({ home, files: [nativeExe(home)] });
     const steps = qoder.nextSteps(ctx, sel);
     const runtime = `${home}\\.openviking\\agent-integrations\\qoder\\marketplace\\openviking-memory\\agent-integrations\\qoder`;
     assert.equal(steps.verify, `node "$env:USERPROFILE\\.openviking\\agent-integrations\\qoder\\marketplace\\openviking-memory\\agent-integrations\\qoder\\scripts\\ov-memory-doctor.mjs"`);
     assert.equal(steps.uninstall,
-      `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness qoder`);
+      `& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness qoder`);
   });
 }
 

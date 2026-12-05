@@ -32,6 +32,7 @@ import zlib from "node:zlib";
 
 import { FLAGS, VERSION_FLOORS } from "./catalog.mjs";
 import { ENGINE_MARKER, ENTRY, ZIP_TOP_DIR, engineRoot, listEngineFiles, markerContent } from "./layout.mjs";
+import { zipBytes } from "../testing/zip.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const SHARED = path.resolve(HERE, "..");
@@ -167,7 +168,7 @@ function readZip(bytes) {
     const dataAt = localAt + 30 + bytes.readUInt16LE(localAt + 26) + bytes.readUInt16LE(localAt + 28);
     const packed = bytes.subarray(dataAt, dataAt + packedSize);
     const data = method === 8 ? zlib.inflateRawSync(packed) : Buffer.from(packed);
-    assert.equal(zipTool.crc32(data), crc, `crc of ${name}`);
+    assert.equal(zlib.crc32(data), crc, `crc of ${name}`);
     out.push({ name, data, mode });
     at += 46 + nameLength + extraLength + commentLength;
   }
@@ -192,8 +193,9 @@ function zipOf(files) {
     const parts = name.split("/");
     for (let i = 1; i < parts.length; i += 1) dirs.add(`${parts.slice(0, i).join("/")}/`);
   }
-  const entries = [...[...dirs].map((name) => ({ name })), ...Object.entries(files).map(([name, data]) => ({ name, data: Buffer.from(data) }))];
-  return zipTool.zipBytes(entries.sort((a, b) => (a.name < b.name ? -1 : 1)));
+  const entries = [...[...dirs].map((name) => ({ name, data: Buffer.alloc(0), mode: 0o40755 })),
+    ...Object.entries(files).map(([name, data]) => ({ name, data: Buffer.from(data), mode: 0o100644 }))];
+  return zipBytes(entries.sort((a, b) => (a.name < b.name ? -1 : 1)));
 }
 
 // ---------------------------------------------------------------------------
@@ -263,7 +265,7 @@ test("the version stamp refuses odd versions and an unexpected version.mjs", () 
 });
 
 // A module the engine imports from outside ENGINE_FILES would be missing from
-// installer.zip and from the <ovHome>/installer copy.
+// installer.zip.
 test("every module and file the engine loads from beside itself ships in installer.zip", () => {
   const root = engineRoot();
   const shipped = new Set(listEngineFiles(root));
@@ -426,10 +428,12 @@ ConvertTo-Json -Compress -InputObject @{ errors = @($errors | ForEach-Object { $
 $list = ConvertTo-LauncherArgs @('--yes', '--harness', @('claude', 'codex'), '--api-key', '', 5, $null, '--url', 'https://h/p?a=1&b="q"')
 $one = ConvertTo-LauncherArgs @(,@('a', 'b'))
 $none = ConvertTo-LauncherArgs $null
+# As Invoke-Main builds it, in base64: piped stdout is in the console code page on Windows, which cannot carry the CJK.
+function Json($a) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject ([string[]]$a) -Compress))) }
 $tricky = @('', 'a"b', 'c\\d', 'e\\', '\u00e9\u5f20\u4e09', ([string][char]0xD83D + [char]0xDE00), "line1\`nline2", "tab\`t", '{"k":[1]}')
 ConvertTo-Json -Compress -InputObject @{
   list = $list; listType = $list.GetType().Name; one = $one; none = @($none).Count; noneType = $none.GetType().Name
-  json = (ConvertTo-JsonArray $list); tricky = (ConvertTo-JsonArray $tricky); empty = (ConvertTo-JsonArray @())
+  json = (Json $list); tricky = (Json $tricky); empty = (Json @())
 }
 `);
     assert.deepEqual(out.list, ["--yes", "--harness", "claude,codex", "--api-key", "", "5", "", "--url", 'https://h/p?a=1&b="q"']);
@@ -437,10 +441,10 @@ ConvertTo-Json -Compress -InputObject @{
     assert.deepEqual(out.one, ["a,b"]);
     assert.equal(out.none, 0);
     assert.equal(out.noneType, "String[]");
-    assert.deepEqual(JSON.parse(out.json), out.list);
-    assert.match(out.tricky, /^[\x20-\x7e]*$/u, "ASCII only");
-    assert.deepEqual(JSON.parse(out.tricky), ["", 'a"b', "c\\d", "e\\", "é张三", "😀", "line1\nline2", "tab\t", '{"k":[1]}']);
-    assert.equal(out.empty, "[]");
+    const json = (text) => JSON.parse(Buffer.from(text, "base64").toString("utf8"));
+    assert.deepEqual(json(out.json), out.list);
+    assert.deepEqual(json(out.tricky), ["", 'a"b', "c\\d", "e\\", "é张三", "😀", "line1\nline2", "tab\t", '{"k":[1]}']);
+    assert.deepEqual(json(out.empty), []);
   });
 
   test(`${shell.name}: native arguments are quoted the way Windows programs split them`, { skip }, async () => {
@@ -448,10 +452,10 @@ ConvertTo-Json -Compress -InputObject @{
     const out = await runHarness(shell, `
 $values = ConvertFrom-Json -InputObject '${JSON.stringify(values).replace(/'/gu, "''")}'
 $quoted = @($values | ForEach-Object { ConvertTo-CommandLineArg $_ })
-# Escaped to ASCII: piped stdout is in the console code page on Windows, which cannot carry the CJK.
-'{"line":' + (ConvertTo-JsonText ($quoted -join ' ')) + '}'
+# In base64: piped stdout is in the console code page on Windows, which cannot carry the CJK.
+'{"line":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($quoted -join ' '))) + '"}'
 `);
-    assert.deepEqual(splitWindowsCommandLine(out.line), values);
+    assert.deepEqual(splitWindowsCommandLine(Buffer.from(out.line, "base64").toString("utf8")), values);
   });
 
   test(`${shell.name}: the launcher's own options and language`, { skip }, async () => {
@@ -924,14 +928,16 @@ function createHashHex(data) {
   return createHash("sha256").update(data).digest("hex");
 }
 
-// The user PATH in HKCU, saved and put back: the zip path writes it.
-async function withUserPathRestored(shell, fn) {
-  const read = await run(shell.file, commandArgs("(Get-Item -LiteralPath 'registry::HKEY_CURRENT_USER\\Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')"));
-  const saved = read.stdout.replace(/\r?\n$/u, "");
+// The user PATH in HKCU, saved and put back with its value kind: the zip path writes it.
+async function withUserPathRestored(shell, dir, fn) {
+  const saved = await readUserPath(shell, dir);
   try {
     return await fn();
   } finally {
-    await run(shell.file, commandArgs(`Set-ItemProperty -Type ExpandString -LiteralPath 'registry::HKEY_CURRENT_USER\\Environment' -Name Path -Value ${psQuote(saved)}`));
+    const type = saved.kind === "String" ? "String" : "ExpandString";
+    const restored = await run(shell.file, commandArgs(`Set-ItemProperty -Type ${type} -LiteralPath '${USER_ENV_KEY}' -Name Path -Value $env:OV_VALUE`),
+      { env: { ...process.env, OV_VALUE: saved.value } });
+    assert.equal(restored.code, 0, restored.stdout + restored.stderr);
   }
 }
 
@@ -952,7 +958,7 @@ async function readUserPath(shell, dir) {
   assert.equal(result.code, 0, result.stdout + result.stderr);
   const read = JSON.parse(readFileSync(out, "utf8").replace(/^\uFEFF/u, ""));
   rmSync(out);
-  return { entries: read.value.split(";").filter(Boolean), kind: read.kind };
+  return { value: read.value, entries: read.value.split(";").filter(Boolean), kind: read.kind };
 }
 
 /** Put an entry naming a variable in front of the user PATH, kept unexpanded (REG_EXPAND_SZ). */
@@ -970,7 +976,7 @@ for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
     const box = sandbox({ withNode: false });
     const site = nodeSite();
     try {
-      await withUserPathRestored(shell, () => withServer({ ...site.routes, "/dl/memory-plugin-shared/installer.zip": stubZip() }, async (base) => {
+      await withUserPathRestored(shell, box.root, () => withServer({ ...site.routes, "/dl/memory-plugin-shared/installer.zip": stubZip() }, async (base) => {
         await seedUserPath(shell);
         const env = envWith(box.env, {
           OPENVIKING_DOWNLOAD_BASE: `${base}/dl`, OPENVIKING_NODE_DIST: `${base}/node`, OPENVIKING_NODE_SOURCE: "zip", STUB_EXIT: "0",
@@ -1020,7 +1026,7 @@ for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
       const isElevated = elevated.stdout.trim() === "True";
       // GitHub's Windows runners are elevated, so CI proves the default choice, not only the named one.
       if (process.env.GITHUB_ACTIONS === "true") assert.ok(isElevated, `the runner is not elevated: ${elevated.stdout}${elevated.stderr}`);
-      await withUserPathRestored(shell, () => withServer({ ...site.routes, "/dl/memory-plugin-shared/installer.zip": stubZip() }, async (base) => {
+      await withUserPathRestored(shell, box.root, () => withServer({ ...site.routes, "/dl/memory-plugin-shared/installer.zip": stubZip() }, async (base) => {
         const env = envWith(box.env, {
           OPENVIKING_DOWNLOAD_BASE: `${base}/dl`, OPENVIKING_NODE_DIST: `${base}/node`, STUB_EXIT: "0",
           // Not elevated (a developer's machine): ask for winget by name.

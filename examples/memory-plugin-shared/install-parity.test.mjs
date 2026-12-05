@@ -80,7 +80,7 @@ const AGENTS = [
 describe("install.sh / engine parity", { skip: posixOnly, concurrency }, () => {
   for (const agent of AGENTS) {
     test(`agent: ${agent.id}`, async () => {
-      await both({
+      const { runs } = await both({
         title: `agent ${agent.id}`,
         fakes: agent.fakes,
         snapshotAfter: "each",
@@ -90,6 +90,7 @@ describe("install.sh / engine parity", { skip: posixOnly, concurrency }, () => {
           { args: ["--harness", agent.id, "--uninstall", "--yes"] },
         ],
       });
+      assert.deepEqual(runs.engine.statuses, [0, 0, 0]);
     });
   }
 
@@ -1494,6 +1495,7 @@ describe("parity test helpers", () => {
         };
         const resolveOptions = { pathValue: env.PATH };
         const source = join(dir, "market place", "Jane O'Doe 张三");
+        mkdirSync(source, { recursive: true });
         const added = runCliSync("claude", ["plugin", "marketplace", "add", source], { env }, { resolveOptions });
         assert.equal(added.status, 0, added.stderr);
         const listed = runCliSync("claude", ["plugin", "marketplace", "list", "--json"], { env }, { resolveOptions });

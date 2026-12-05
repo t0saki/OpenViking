@@ -4,7 +4,8 @@ import test from "node:test";
 
 import { defaultOptions } from "./args.mjs";
 import { createContext } from "./context.mjs";
-import { createPlatform, memoryProbe } from "./platform.mjs";
+import { createPlatform } from "./platform.mjs";
+import { memoryProbe } from "../testing/memory-probe.mjs";
 import {
   addDetectedTraecodeAlias, buildSelections, detectedList, finishPicked, initialState, menuRows, preselection,
   refreshAvailable, resolveTraecodeBin, selectDshProfile, selectHarnesses, validateSelectedBins, validateSelectedHarnesses,

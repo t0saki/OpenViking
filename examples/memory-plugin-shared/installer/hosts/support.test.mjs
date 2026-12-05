@@ -20,7 +20,8 @@ import { harness } from "../catalog.mjs";
 import { createContext } from "../context.mjs";
 import { resolveHarnessPaths } from "../detect.mjs";
 import { knownLocationsFor } from "../install.mjs";
-import { createPlatform, memoryProbe } from "../platform.mjs";
+import { createPlatform } from "../platform.mjs";
+import { memoryProbe } from "../../testing/memory-probe.mjs";
 
 export const EXAMPLES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const WIN_HOME = "C:\\Users\\Jane O'Doe 张三";
@@ -142,13 +143,13 @@ export function fakeSpawn(respond = () => ({})) {
  * A win32 context over memoryProbe: `files` exist (absolute win32 paths),
  * spawn answers through `respond`. Writes are not expected (no confirm by default).
  */
-export function win32Ctx({ files = [], dirs = [], env = {}, respond, state = {}, options = {}, confirmed = false, extra = {}, lang = "en" } = {}) {
+export function win32Ctx({ home = WIN_HOME, files = [], dirs = [], env = {}, respond, state = {}, options = {}, confirmed = false, extra = {}, lang = "en" } = {}) {
   const probe = memoryProbe({ files, dirs, caseInsensitive: true, pathFlavour: path.win32 });
   const platform = createPlatform({
     os: "win32",
     env: {
-      USERPROFILE: WIN_HOME, APPDATA: `${WIN_HOME}\\AppData\\Roaming`, LOCALAPPDATA: `${WIN_HOME}\\AppData\\Local`,
-      PATH: `C:\\Program Files\\nodejs;${WIN_HOME}\\AppData\\Roaming\\npm;C:\\Windows\\System32`, PATHEXT: ".COM;.EXE;.BAT;.CMD",
+      USERPROFILE: home, APPDATA: `${home}\\AppData\\Roaming`, LOCALAPPDATA: `${home}\\AppData\\Local`,
+      PATH: `C:\\Program Files\\nodejs;${home}\\AppData\\Roaming\\npm;C:\\Windows\\System32`, PATHEXT: ".COM;.EXE;.BAT;.CMD",
       ComSpec: "C:\\Windows\\System32\\cmd.exe", SystemRoot: "C:\\Windows", ...env,
     },
     execPath: "C:\\Program Files\\nodejs\\node.exe",

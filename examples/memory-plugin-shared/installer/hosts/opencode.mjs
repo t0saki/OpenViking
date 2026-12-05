@@ -8,7 +8,7 @@
  * config; it is the same on every OS.
  *
  * The second half of this file holds the few helpers the Antigravity, Kimi Code,
- * OpenCode, pi and CLI steps share (directory replacement that survives a busy
+ * OpenCode, pi and CLI steps share (directory removal that survives a busy
  * Windows directory, user command hints, `node --check`).
  */
 
@@ -16,10 +16,12 @@ import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { updateOpencodeConfig } from "../../lib/install/jsonc-edit.mjs";
-import { WriteBeforeConfirmError } from "../context.mjs";
+import { BusyDirectoryError, WriteBeforeConfirmError, busyOr } from "../context.mjs";
 import { retryTransient } from "../platform.mjs";
 import { commandPath, nodeCommand } from "../self-copy.mjs";
 import { uninstallCommand as marketplaceUninstallCommand } from "../steps/marketplace-host.mjs";
+
+export { BusyDirectoryError };
 
 // ---------------------------------------------------------------------------
 // Helpers the in-process and CLI host steps share
@@ -46,70 +48,18 @@ export function installLibFile(name) {
   return fileURLToPath(new URL(`../../lib/install/${name}`, import.meta.url));
 }
 
-/** A Windows directory another process holds open (an agent that is running). */
-export class BusyDirectoryError extends Error {
-  constructor(dir, cause) {
-    super(`${dir} is in use: ${cause?.message || cause}`);
-    this.name = "BusyDirectoryError";
-    this.code = "OV_BUSY_DIRECTORY";
-    this.dir = dir;
-    this.cause = cause;
-  }
-}
-
 function assertConfirmed(ctx, action, target) {
   if (!ctx.confirmed) throw new WriteBeforeConfirmError(action, target);
 }
 
-function busyOr(platform, error, dir) {
-  return platform.isTransientFsError(error) ? new BusyDirectoryError(dir, error) : error;
-}
-
-/**
- * Put the staged directory in place of `dest`.
- *
- * The old tree is renamed to `aside` first instead of deleted: Windows
- * refuses to rename a directory while a running agent holds a file in it or
- * has it as its working directory, and that refusal happens before anything
- * changed, whereas a recursive delete would stop half way and leave a broken
- * plugin. A refusal that outlasts the short retry is a BusyDirectoryError
- * (win32 only; elsewhere the error is thrown as is). `aside` must sit outside
- * the agent's plugin discovery directory so a leftover is never loaded.
- *
- * @returns {string|null} the aside path when `keepAside` and an old tree existed
- */
-export function replaceDir(ctx, staged, dest, { aside, keepAside = false, fsImpl = fs } = {}) {
-  assertConfirmed(ctx, "replace", dest);
-  const { platform } = ctx;
-  fsImpl.rmSync(aside, { recursive: true, force: true });
-  let moved = false;
-  try {
-    retryTransient(platform, () => fsImpl.renameSync(dest, aside));
-    moved = true;
-  } catch (error) {
-    if (error.code !== "ENOENT") throw busyOr(platform, error, dest);
-  }
-  try {
-    fsImpl.mkdirSync(platform.path.dirname(dest), { recursive: true });
-    retryTransient(platform, () => fsImpl.renameSync(staged, dest));
-  } catch (error) {
-    if (moved) fsImpl.renameSync(aside, dest);
-    throw busyOr(platform, error, dest);
-  }
-  if (!moved) return null;
-  if (keepAside) return aside;
-  try { fsImpl.rmSync(aside, { recursive: true, force: true }); } catch {}
-  return null;
-}
-
-/** Undo replaceDir(..., {keepAside: true}): the new tree goes, the old one comes back. */
+/** Undo ctx.swapDir(..., {keepAside: true}): the new tree goes, the old one comes back. */
 export function restoreAside(ctx, aside, dest, { fsImpl = fs } = {}) {
   assertConfirmed(ctx, "restore", dest);
   fsImpl.rmSync(dest, { recursive: true, force: true });
   if (aside && fsImpl.existsSync(aside)) fsImpl.renameSync(aside, dest);
 }
 
-/** Remove a directory by renaming it to `aside` first (see replaceDir); BusyDirectoryError on a held win32 directory. */
+/** Remove a directory by renaming it to `aside` first (see ctx.swapDir); BusyDirectoryError on a held win32 directory. */
 export function removeDir(ctx, dir, { aside, fsImpl = fs } = {}) {
   assertConfirmed(ctx, "remove", dir);
   const { platform } = ctx;
@@ -150,10 +100,7 @@ export function removeHint(ctx, files) {
   return `rm -rf ${files.map((file) => ctx.platform.shortPath(file)).join(" ")}`;
 }
 
-/**
- * The uninstall command next steps print (install.sh:4182). Windows runs the
- * engine copy kept under <ovHome>/installer.
- */
+/** The uninstall command next steps print (install.sh:4182). */
 export function uninstallCommand(ctx, harness) {
   return marketplaceUninstallCommand(ctx, harness);
 }
@@ -254,7 +201,7 @@ export function createOpencodeHost(deps = sharedSteps) {
           ctx.remove(staged);
           ctx.copyDir(pluginDir, staged, { filter: withoutDependencies(platform) });
           try {
-            replaceDir(ctx, staged, dest, { aside: p.join(configDir, `.openviking-plugin.${process.pid}.previous`) });
+            ctx.swapDir(staged, dest, { aside: p.join(configDir, `.openviking-plugin.${process.pid}.previous`) });
           } catch (error) {
             ctx.remove(staged);
             throw error;

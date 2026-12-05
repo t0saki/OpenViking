@@ -36,6 +36,8 @@ test("an unknown argument stops with exit 2 and asks for usage; --help stops par
   // install.sh handles --help as it reaches it, before later arguments.
   assert.equal(parseArgs(["--help", "--bogus"], linux()).options.help, true);
   assert.throws(() => parseArgs(["--bogus", "--help"], linux()), InstallerExit);
+  // A value flag with nothing after it stops, as install.sh's `shift 2` does.
+  assert.throws(() => parseArgs(["--api-key"], linux()), (error) => error.exitCode === 1);
 });
 
 test("env equivalents: install.sh's on every OS, the launcher's on win32 only; flags win", () => {

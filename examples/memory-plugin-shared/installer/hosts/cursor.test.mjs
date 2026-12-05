@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import { HOST_SKILLS, harness } from "../catalog.mjs";
 import { WriteBeforeConfirmError, createContext } from "../context.mjs";
 import { detectHarness, resolveHarnessPaths } from "../detect.mjs";
-import { createPlatform, memoryProbe } from "../platform.mjs";
+import { createPlatform } from "../platform.mjs";
+import { memoryProbe } from "../../testing/memory-probe.mjs";
 import cursor, { commandPath, cursorLegacyClaudePlugins, deps, uninstallCommand } from "./cursor.mjs";
 
 const EXAMPLES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
@@ -20,29 +21,6 @@ function capture() {
   const lines = [];
   const stream = { write: (text) => lines.push(text) };
   return { lines, io: { stdout: stream, stderr: stream, color: false } };
-}
-
-/** install.sh's copy_agent_integration (install.sh:2766-2795), enough for a test bundle. */
-function fakeAssemble(ctx, { host, destName }) {
-  const source = path.join(EXAMPLES, "agent-hook-plugin");
-  const dest = ctx.paths.integration(destName);
-  const drop = new Set([".claude-plugin", ".codex-plugin", ".mcp.json", "hooks", "commands", "mods", "node_modules", ".git"]
-    .map((name) => path.join(source, name)));
-  drop.add(path.join(source, "scripts", "statusline.mjs"));
-  drop.add(path.join(source, "hosts", host, "fixtures"));
-  const previous = ctx.readText(path.join(dest, "integration.json"));
-  ctx.remove(dest);
-  ctx.copyDir(source, dest, {
-    filter: (file) => {
-      if (drop.has(file)) return false;
-      // Other hosts' directories go; files directly under hosts/ stay.
-      const rel = path.relative(path.join(source, "hosts"), file);
-      if (rel.startsWith("..") || !rel || rel.split(path.sep)[0] === host) return true;
-      return rel.includes(path.sep) ? true : !fs.statSync(file).isDirectory();
-    },
-  });
-  if (previous !== null) ctx.writeText(path.join(dest, "integration.json"), previous);
-  return dest;
 }
 
 /** A context over a real temp home on the running OS. */
@@ -56,13 +34,10 @@ function realSetup(t, id, { env = {}, lang = "en" } = {}) {
     },
   });
   const { lines, io } = capture();
-  const bundle = { mode: "dev", root: EXAMPLES, plannedRoot: EXAMPLES, ensure: async () => EXAMPLES };
+  const bundle = { mode: "dev", root: EXAMPLES, plannedRoot: EXAMPLES, ensure: async () => EXAMPLES, dir: (s) => path.join(EXAMPLES, s) };
   const ctx = createContext({ platform, lang, io, bundle, state: { sourceMode: "dev" } });
   const spec = harness(id);
   const sel = { id, publicId: id, spec, bin: null, label: spec.label, paths: resolveHarnessPaths(platform, spec) };
-  const saved = { ...deps };
-  deps.assemble = async (c, options) => fakeAssemble(c, options);
-  t.after(() => Object.assign(deps, saved));
   return { home, platform, ctx, sel, lines };
 }
 
@@ -253,7 +228,7 @@ test("win32: Cursor paths, plan, detection and PowerShell-safe hints", () => {
   // PowerShell does not expand `~` for node, and the profile name holds a space and an apostrophe.
   assert.equal(step.verify, 'node "$env:USERPROFILE\\.openviking\\agent-integrations\\cursor\\scripts\\ov-memory-doctor.mjs"');
   assert.equal(step.uninstall,
-    'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness cursor');
+    '& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness cursor');
   assert.equal(commandPath(platform, "D:\\ov\\x.mjs"), "'D:\\ov\\x.mjs'");
 });
 
@@ -274,7 +249,7 @@ test("win32: pasteable paths stay literal in PowerShell for every home", () => {
   assert.equal(commandPath(platform, "D:\\O\u2019Doe\\x.mjs"), "'D:\\O\u2019\u2019Doe\\x.mjs'");
 });
 
-test("win32: next steps from a real run name the engine copy and the doctor, for every home", async () => {
+test("win32: next steps from a real run name the launcher and the doctor, for every home", async () => {
   const { installCommand } = await import("../self-copy.mjs");
   for (const home of WIN_HOMES) {
     const { platform, ctx, sel } = win32Setup("cursor", { home });
@@ -282,7 +257,7 @@ test("win32: next steps from a real run name the engine copy and the doctor, for
     const step = cursor.nextSteps(ctx, sel);
     assert.equal(step.verify, 'node "$env:USERPROFILE\\.openviking\\agent-integrations\\cursor\\scripts\\ov-memory-doctor.mjs"');
     assert.equal(step.uninstall,
-      `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness cursor`);
+      `& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness cursor`);
     assert.equal(step.next, "restart Cursor");
   }
 });

@@ -382,17 +382,6 @@ export function renderMarketplaceHooks({ host, os = "linux", template, pluginDir
 // ---------------------------------------------------------------------------
 // Antigravity: a plugin directory the installer owns.
 
-/** `file:///C:/...` for a Windows path, independent of the OS this runs on. */
-export function windowsFileUrl(file) {
-  const forward = String(file).replaceAll("\\", "/");
-  if (forward.startsWith("//")) {
-    const [, , server, ...rest] = forward.split("/");
-    return `file://${server}/${rest.map(encodeURIComponent).join("/")}`;
-  }
-  return `file:///${forward.split("/").map((segment, index) => (
-    index === 0 && /^[A-Za-z]:$/u.test(segment) ? segment : encodeURIComponent(segment))).join("/")}`;
-}
-
 /**
  * The launcher Antigravity runs on win32 in place of the runtime script.
  *
@@ -403,15 +392,16 @@ export function windowsFileUrl(file) {
  * The detached writer re-runs process.argv[1], which is this file, so it gets
  * the same environment.
  */
-export function antigravityLauncher({ target, version, targetUrl = windowsFileUrl(target) }) {
+export function antigravityLauncher({ target, version }) {
   return [
     "// Written by the OpenViking installer. Antigravity runs hooks through cmd.exe with this",
     "// plugin directory as cwd and no env field, so this file sets what the POSIX command",
     "// passes as an env prefix and hands over to the installed runtime.",
+    'import { pathToFileURL } from "node:url";',
     `process.env.OPENVIKING_INTEGRATION_ID = ${JSON.stringify(INTEGRATION_ID)};`,
     `process.env.OPENVIKING_INTEGRATION_VERSION = ${JSON.stringify(String(version))};`,
     'process.env.OPENVIKING_HOOK_SOURCE = "antigravity";',
-    `await import(${JSON.stringify(targetUrl)});`,
+    `await import(pathToFileURL(${JSON.stringify(target)}).href);`,
     "",
   ].join("\n");
 }

@@ -107,35 +107,6 @@ $OpenVikingInstallResult = @(& {
     return ,$out.ToArray()
   }
 
-  # A JSON string literal with everything outside printable ASCII escaped, so
-  # the value survives any code page on its way through the environment.
-  function ConvertTo-JsonText {
-    param([string]$Value)
-    $sb = New-Object System.Text.StringBuilder
-    [void]$sb.Append('"')
-    foreach ($ch in $Value.ToCharArray()) {
-      $code = [int]$ch
-      if ($code -eq 34) {
-        [void]$sb.Append('\"')
-      } elseif ($code -eq 92) {
-        [void]$sb.Append('\\')
-      } elseif (($code -lt 32) -or ($code -gt 126)) {
-        [void]$sb.Append(('\u{0:x4}' -f $code))
-      } else {
-        [void]$sb.Append($ch)
-      }
-    }
-    [void]$sb.Append('"')
-    return $sb.ToString()
-  }
-
-  function ConvertTo-JsonArray {
-    param([string[]]$Values)
-    $items = New-Object System.Collections.Generic.List[string]
-    foreach ($value in @($Values)) { $items.Add((ConvertTo-JsonText $value)) }
-    return '[' + ($items.ToArray() -join ',') + ']'
-  }
-
   # One argument quoted for a Windows command line, by the rules the C runtime
   # (and Node.js) parse it with: quotes when empty or holding a space, tab or
   # quote; backslashes doubled only before a quote and at the end.
@@ -782,7 +753,7 @@ $OpenVikingInstallResult = @(& {
       if ($null -eq $engine) { return 1 }
 
       $environment = Get-ProxyEnv $engine.Base
-      $environment['OPENVIKING_INSTALL_ARGV'] = ConvertTo-JsonArray $ArgList
+      $environment['OPENVIKING_INSTALL_ARGV'] = ConvertTo-Json -InputObject ([string[]]$ArgList) -Compress
       $environment['OPENVIKING_DOWNLOAD_BASE'] = $engine.Base
       $environment['OPENVIKING_INSTALLER_REEXEC'] = '0'
       # The language this launcher chose from the display language, so the
@@ -796,6 +767,9 @@ $OpenVikingInstallResult = @(& {
       # PATH, so the one checked above goes first even when an older one came
       # before it (machine PATH entries precede the user's).
       $environment['PATH'] = [IO.Path]::GetDirectoryName($node.Path) + [IO.Path]::PathSeparator + $env:PATH
+      # A restarted agent gets the machine PATH, then the user's: the engine
+      # warns when the node first there is too old for the hooks.
+      $environment['OPENVIKING_AGENT_PATH'] = [Environment]::GetEnvironmentVariable('Path', 'Machine') + ';' + [Environment]::GetEnvironmentVariable('Path', 'User')
       return (Invoke-Engine $node.Path $engine.Entry $environment)
     } finally {
       Remove-TreeQuietly $workDir

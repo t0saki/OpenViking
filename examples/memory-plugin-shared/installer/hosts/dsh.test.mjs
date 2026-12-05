@@ -4,7 +4,8 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import test from "node:test";
 
-import { createPlatform, memoryProbe } from "../platform.mjs";
+import { createPlatform } from "../platform.mjs";
+import { memoryProbe } from "../../testing/memory-probe.mjs";
 import dsh, {
   desktopMainRunning, dshProfile, isDesktopLauncher, npmDshPath, parseInstallLocations, psLiteral, resolveDesktopCli, sourceFingerprint,
 } from "./dsh.mjs";

@@ -19,7 +19,7 @@
 
 
 import { ownsHook } from "../../lib/install/host-json-config.mjs";
-import { antigravityLauncher, renderAntigravityPlugin as renderPluginFiles } from "../../lib/install/registrations.mjs";
+import { renderAntigravityPlugin as renderPluginFiles } from "../../lib/install/registrations.mjs";
 import { stripJsonc } from "../../lib/install/jsonc-edit.mjs";
 import { runRegistration } from "../host-shell.mjs";
 import { isTransientNodeLink } from "../platform.mjs";
@@ -30,7 +30,6 @@ import {
   nodeCommandHint,
   quitAndRerun,
   removeDir,
-  replaceDir,
   rerunText,
   sharedSteps,
   uninstallCommand,
@@ -46,50 +45,21 @@ const AGY_QUOTED_COMMAND_MIN = "1.5.8";
 const APP_QUOTED_COMMAND_MIN = "2.33.0";
 
 /**
- * The launcher Windows hooks start, from the shared
- * renderer; `target` is the file URL of the installed script.
- */
-export function launcherSource({ version, target }) {
-  return antigravityLauncher({ version, targetUrl: target });
-}
-
-/**
  * Render the plugin directory's generated files through the shared renderer
- * (lib/install/registrations.mjs, which the goldens and the Windows replay
- * pin), plus the registrations validation smoke-runs.
+ * (lib/install/registrations.mjs, which the goldens and the Windows replay pin).
  *
  * @param {object} options
  * @param {object} options.platform    createPlatform() result
  * @param {object} options.template    hosts/antigravity/hooks.json
  * @param {string} options.root        installed runtime (<ovHome>/agent-integrations/antigravity)
- * @param {string} options.pluginDir   ~/.gemini/config/plugins/openviking-memory
  * @param {string} options.nodeBin     the installer's node
  * @param {string} options.version     plugin version
  * @param {boolean} [options.nodeOnPath] win32: `node` resolves on PATH, so the hook literal names it bare
- * @returns {{hooks: object, mcp: object, launchers: Record<string,string>, registrations: object[]}}
+ * @returns {{hooks: object, mcp: object, launchers: Record<string,string>}}
  *   launchers: relative path (forward slashes) → source, win32 only
  */
-export function renderAntigravityPlugin({ platform, template, root, pluginDir, nodeBin, version, nodeOnPath = true }) {
-  const { hooks, mcp, launchers } = renderPluginFiles({
-    os: platform.os, root, nodeBin, version, template, withMcp: true, bareNode: nodeOnPath,
-  });
-  const registrations = [];
-  const record = (event, handler, matcher) => registrations.push({
-    host: CLIENT, client: CLIENT, role: "hook", event, ...(matcher ? { matcher } : {}),
-    form: platform.isWindows ? "cmd" : "sh", command: handler.command, cwd: pluginDir, timeoutMs: (handler.timeout || 30) * 1000,
-  });
-  // PreToolUse groups its handlers under a matcher; the other events list them flat.
-  for (const events of Object.values(hooks)) {
-    for (const [event, handlers] of Object.entries(events)) {
-      for (const handler of handlers) {
-        if (Array.isArray(handler.hooks)) for (const inner of handler.hooks) record(event, inner, handler.matcher);
-        else record(event, handler);
-      }
-    }
-  }
-  const server = mcp.mcpServers.openviking;
-  registrations.push({ host: CLIENT, client: CLIENT, role: "mcp", event: "", form: "exec", command: server.command, args: server.args, env: server.env });
-  return { hooks, mcp, launchers, registrations };
+export function renderAntigravityPlugin({ platform, template, root, nodeBin, version, nodeOnPath = true }) {
+  return renderPluginFiles({ os: platform.os, root, nodeBin, version, template, withMcp: true, bareNode: nodeOnPath });
 }
 
 /**
@@ -220,7 +190,7 @@ export function createAntigravityHost({ assembleAgentIntegration = sharedSteps.a
       }
       const hostDir = p.join(root, "hosts", CLIENT);
       const rendered = renderAntigravityPlugin({
-        platform, template: ctx.readJson(p.join(hostDir, "hooks.json")), root, pluginDir,
+        platform, template: ctx.readJson(p.join(hostDir, "hooks.json")), root,
         nodeBin: platform.nodeBin, version, nodeOnPath: facts.nodeOnPath,
       });
       const userHasServer = userHasOpenVikingServer(ctx.readText(sel.paths.userMcp));
@@ -240,7 +210,7 @@ export function createAntigravityHost({ assembleAgentIntegration = sharedSteps.a
       ctx.copyDir(p.join(root, "skills"), p.join(staged, "skills"));
       if (!userHasServer) ctx.writeJson(p.join(staged, "mcp_config.json"), rendered.mcp, { mode: 0o600 });
       try {
-        replaceDir(ctx, staged, pluginDir, { aside: p.join(configDir, `.${PLUGIN_ID}.${process.pid}.previous`) });
+        ctx.swapDir(staged, pluginDir, { aside: p.join(configDir, `.${PLUGIN_ID}.${process.pid}.previous`) });
       } catch (error) {
         ctx.remove(staged);
         if (!(error instanceof BusyDirectoryError)) throw error;
@@ -368,7 +338,7 @@ export function createAntigravityHost({ assembleAgentIntegration = sharedSteps.a
 }
 
 /** Registrations for the hooks.json actually on disk. */
-function registrationsFromHooks(platform, hooks, pluginDir) {
+export function registrationsFromHooks(platform, hooks, pluginDir) {
   const out = [];
   for (const [event, handlers] of Object.entries(hooks[PLUGIN_ID] || {})) {
     for (const handler of handlers) {

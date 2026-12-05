@@ -6,8 +6,9 @@ import { UNSET } from "./catalog.mjs";
 import { createContext } from "./context.mjs";
 import { detectLangDefault, langFromLocale } from "./i18n.mjs";
 import { confirmPlan, planEntryLines, planLines, printPlan, warnDefaultConnection } from "./plan.mjs";
-import { createPlatform, memoryProbe } from "./platform.mjs";
-import { installCommand, rerunCommand } from "./self-copy.mjs";
+import { createPlatform } from "./platform.mjs";
+import { memoryProbe } from "../testing/memory-probe.mjs";
+import { installCommand } from "./self-copy.mjs";
 import { nextStepLines, onboardingUrl, printSummary } from "./summary.mjs";
 
 function capture() {
@@ -65,7 +66,7 @@ test("Windows: the plan says Windows (Beta) once, shortens paths with ~\\, and k
 test("Windows: the default-connection notice shows the PowerShell re-run command", () => {
   const { ctx, run, out } = windowsCtx();
   ctx.state.connection = { url: "http://127.0.0.1:1933", key: "", account: "", user: "", curUrl: "", curKey: "", curAccount: "", curUser: "" };
-  ctx.state.rerunCommand = rerunCommand(ctx.platform, "https://openviking.ai");
+  ctx.state.installCommand = installCommand(ctx.platform, "https://openviking.ai");
   warnDefaultConnection(ctx, run);
   assert.match(out.text(), /& \(\[scriptblock\]::Create\(\(irm https:\/\/docs\.openviking\.ai\/dl\/memory-plugin-shared\/install\.ps1\)\)\) --yes --harness cursor,cli --url <server-url> --api-key <api-key>/u);
 });
@@ -74,13 +75,7 @@ test("uninstall and re-run commands per OS", () => {
   const linux = createPlatform({ os: "linux", env: { HOME: "/home/u" } });
   assert.equal(installCommand(linux, "https://openviking.ai"), "curl -fsSL https://openviking.ai/install | bash -s --");
   const win = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\U" } });
-  assert.equal(installCommand(win, "https://openviking.ai"),
-    'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs"');
-  // PowerShell expands `$` inside double quotes: a home outside the profile with one is a literal.
-  const dollar = createPlatform({ os: "win32", env: { USERPROFILE: "C:\\Users\\U", OPENVIKING_HOME: "D:\\a$b" } });
-  assert.equal(installCommand(dollar, "https://openviking.ai"), "node 'D:\\a$b\\installer\\memory-plugin-shared\\installer\\install.mjs'");
-  assert.equal(rerunCommand(linux, "https://openviking.ai"), installCommand(linux, "https://openviking.ai"));
-  assert.equal(rerunCommand(win, "https://openviking.ai"), "& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1)))");
+  assert.equal(installCommand(win, "https://openviking.ai"), "& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1)))");
 });
 
 test("summary: Done with Windows (Beta) once, blocks, Not done last, onboarding by download host", () => {

@@ -15,7 +15,6 @@ import {
   nodeCommandHint,
   quitAndRerun,
   removeHint,
-  replaceDir,
   rerunText,
   sharedSteps,
   validationResult,
@@ -128,7 +127,7 @@ export function createPiHost({ syncSharedRuntime = sharedSteps.syncSharedRuntime
         return { status: "failed", fatal: true };
       }
       try {
-        replaceDir(ctx, staged, dest, { aside: p.join(agentDir, `.openviking-extension.${process.pid}.previous`) });
+        ctx.swapDir(staged, dest, { aside: p.join(agentDir, `.openviking-extension.${process.pid}.previous`) });
       } catch (error) {
         ctx.remove(staged);
         if (!(error instanceof BusyDirectoryError)) throw error;

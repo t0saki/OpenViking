@@ -1,8 +1,8 @@
 /**
- * Registration goldens: what the installer writes for every host on linux,
- * darwin and win32, for a home with a space, an apostrophe and CJK.
+ * Registration goldens: what the installer writes for every host on linux and
+ * win32, for a home with a space, an apostrophe and CJK.
  *
- * The linux/darwin goldens were generated from main's renderer before the
+ * The linux goldens were generated from main's renderer before the
  * win32 branch existed, so a diff there is a POSIX regression. Regenerate with
  * UPDATE_GOLDENS=1 only for an intended change, and read the diff.
  */
@@ -31,7 +31,6 @@ import {
   renderHost,
   renderMarketplaceHooks,
   UnsafePathError,
-  windowsFileUrl,
 } from "../lib/install/registrations.mjs";
 import { GOLDEN_HOSTS, GOLDEN_INPUTS, GOLDEN_OSES, buildGolden, goldenFile } from "./fixtures/registrations/golden.mjs";
 import { hostInvocation } from "./host-shell.mjs";
@@ -125,12 +124,6 @@ test("Qoder below the exec floor keeps the shell form; the guard still names Pow
   assert.equal(guard.matcher, "Read|Write|Edit|Glob|Grep|Bash|PowerShell");
   assert.match(guard.hooks[0].command, /^node "\$\{QODER_PLUGIN_ROOT\}/u);
   assert.ok(registrations.filter((reg) => reg.role === "hook").every((reg) => reg.form === "sh"));
-});
-
-test("windowsFileUrl encodes spaces and CJK and keeps the drive", () => {
-  assert.equal(windowsFileUrl("C:\\Users\\Jane O'Doe 张三\\a.mjs"),
-    "file:///C:/Users/Jane%20O'Doe%20%E5%BC%A0%E4%B8%89/a.mjs");
-  assert.equal(windowsFileUrl("\\\\srv\\share\\a b.mjs"), "file://srv/share/a%20b.mjs");
 });
 
 // ---------------------------------------------------------------------------

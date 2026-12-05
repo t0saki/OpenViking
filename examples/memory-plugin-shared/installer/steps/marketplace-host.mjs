@@ -89,8 +89,8 @@ export function marketplaceRegistrations({ host, platform, hooksText, mcpText })
 
 /**
  * The documented uninstall command for a config-driven host: the run's
- * install command (install.sh:121-123, 4182; on win32 the engine copy kept
- * under <ovHome>/installer) and `--uninstall --yes --harness <h>`.
+ * install command (install.sh:121-123, 4182; on win32 the launcher) and
+ * `--uninstall --yes --harness <h>`.
  */
 export function uninstallCommand(ctx, harness) {
   const base = ctx.state?.installCommand || installCommand(ctx.platform, installSite(ctx.platform));
@@ -181,9 +181,9 @@ export async function installMarketplaceHost(ctx, { host, clis, qoderExec = true
   const bundleRoot = await ctx.bundle.ensure();
   const staged = await stageMarketplace(ctx, { host, label, bundleRoot, finalPluginRoot: final.pluginRoot, qoderExec });
   if (!staged) return { status: "failed", fatal: true };
-  ctx.remove(final.integration);
-  ctx.mkdir(final.integration);
-  ctx.swapDir(staged, final.marketplace);
+  // Built beside the integration and swapped in whole, which also drops stale content (install.sh's rm -rf).
+  ctx.swapDir(staged, path.join(`${final.integration}.tmp`, "marketplace"));
+  ctx.swapDir(`${final.integration}.tmp`, final.integration);
   const marketplace = final.marketplace;
   for (const cli of clis) {
     // Quoted on win32 so the line survives a paste into PowerShell with a spaced

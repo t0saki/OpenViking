@@ -29,7 +29,7 @@ irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1 | iex
 
 :::
 
-Codex 从随每个 OpenViking 版本发布的 git 仓库安装，保留远程更新能力。TraeCode CLI 2.0 直接接受这个 Codex 格式插件：安装脚本询问要安装的 harness 时选择 **TraeCode CLI 2.0**，然后用 `trae-cli` 启动。
+Codex 从随每个 OpenViking 版本发布的 git 仓库安装，保留远程更新能力。在没有 Git 的 Windows 上，它改从下载的安装包安装，需重新运行安装脚本来更新。TraeCode CLI 2.0 直接接受这个 Codex 格式插件：安装脚本询问要安装的 harness 时选择 **TraeCode CLI 2.0**，然后用 `trae-cli` 启动。
 
 ### 首次启动：信任 hooks
 

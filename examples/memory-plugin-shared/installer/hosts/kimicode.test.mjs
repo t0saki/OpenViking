@@ -8,7 +8,8 @@ import { fileURLToPath } from "node:url";
 import { harness } from "../catalog.mjs";
 import { createContext } from "../context.mjs";
 import { resolveHarnessPaths } from "../detect.mjs";
-import { copyTree, createPlatform, memoryProbe } from "../platform.mjs";
+import { copyTree, createPlatform } from "../platform.mjs";
+import { memoryProbe } from "../../testing/memory-probe.mjs";
 import { hostInvocation } from "../host-shell.mjs";
 import { createKimicodeHost, kimiInstallState, kimiPluginRoot, kimiRegistrations } from "./kimicode.mjs";
 import { BusyDirectoryError, isBusyOutput } from "./opencode.mjs";
@@ -194,7 +195,7 @@ test("next steps on win32 print a quoted doctor path and the engine-copy uninsta
   const host = createKimicodeHost({});
   const step = host.nextSteps(ctx, { id: "kimicode", paths: resolveHarnessPaths(platform, SPEC) });
   assert.equal(step.verify, 'node "$env:USERPROFILE\\.kimi-code\\plugins\\managed\\openviking-memory\\agent-integrations\\kimicode\\scripts\\ov-memory-doctor.mjs"');
-  assert.equal(step.uninstall, 'node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness kimicode');
+  assert.equal(step.uninstall, '& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness kimicode');
   assert.equal(step.next, "新建会话（不要用 /reload）");
 });
 
@@ -323,7 +324,7 @@ test("win32: next steps for Jane Doe and KIMI_CODE_HOME quote the doctor path in
   const ctx = createContext({ platform, io: silent });
   const step = createKimicodeHost({}).nextSteps(ctx, { id: "kimicode", paths: resolveHarnessPaths(platform, SPEC) });
   assert.equal(step.verify, "node 'D:\\Kimi Home\\plugins\\managed\\openviking-memory\\agent-integrations\\kimicode\\scripts\\ov-memory-doctor.mjs'");
-  assert.equal(step.uninstall, `node "$env:USERPROFILE\\.openviking\\installer\\memory-plugin-shared\\installer\\install.mjs" --uninstall --yes --harness kimicode`);
+  assert.equal(step.uninstall, `& ([scriptblock]::Create((irm https://docs.openviking.ai/dl/memory-plugin-shared/install.ps1))) --uninstall --yes --harness kimicode`);
   assert.equal(step.next, "start a new session (not /reload)");
   assert.equal(step.title, "Kimi Code");
 });

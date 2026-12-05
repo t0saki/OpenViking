@@ -83,9 +83,10 @@ export function parseArgs(argv, platform) {
       throw new InstallerExit(2, `Unknown argument: ${token}`, { usage: true });
     }
     if (flag.takes === "value") {
-      // install.sh reads "${2:-}" (and "${2-}" for the key): a missing value is empty.
-      options[flag.key] = i + 1 < argv.length ? argv[i + 1] : "";
+      // install.sh's `shift 2` fails under set -e when the value is missing.
+      if (i + 1 >= argv.length) throw new InstallerExit(1, `${token} requires a value`);
       i += 1;
+      options[flag.key] = argv[i];
     } else {
       options[flag.key] = flag.value;
     }

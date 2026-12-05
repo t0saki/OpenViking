@@ -54,8 +54,8 @@ export { commandPath } from "../self-copy.mjs";
 
 /**
  * The command that removes one harness, as the next-steps block prints it:
- * the run's install command (install.sh:121-123; on win32 the engine copy
- * kept for offline uninstall) and `--uninstall --yes --harness <id>`.
+ * the run's install command (install.sh:121-123; on win32 the launcher) and
+ * `--uninstall --yes --harness <id>`.
  */
 export function uninstallCommand(ctx, id) {
   return marketplaceUninstallCommand(ctx, id);
@@ -106,7 +106,7 @@ export function writeConfigs(ctx, { kind, clientId, hooksPath, mcpPath, root }) 
  * @param {string[]} def.ids
  * @param {string} def.kind                       directory under agent-hook-plugin/hosts
  * @param {boolean} [def.adoptSkills]             replace untracked skill copies from before ownership tracking
- * @param {{key: string, arg: string}} def.sessionStart  host event key and hook.mjs argument for the smoke test
+ * @param {{key: string}} def.sessionStart       host event key of the hook the smoke test runs
  * @param {(ctx, sel) => string[]} def.planPaths  files and dirs before the skills, in install.sh's order
  * @param {(ctx, sel) => {hooks: string, mcp: string}} def.configFiles  files validation reads
  * @param {(ctx, sel, root) => void} def.writeConfigs
@@ -138,7 +138,6 @@ export function createConfigHost(def) {
   }
 
   function registrations(ctx, sel) {
-    if (typeof hostJsonConfig.renderRegistrations !== "function") return [];
     const root = integration(ctx, sel);
     return hostJsonConfig.renderRegistrations({
       kind: def.kind,
@@ -151,20 +150,9 @@ export function createConfigHost(def) {
     });
   }
 
-  /**
-   * The session-start hook as the host runs it. Before the renderer can
-   * describe registrations, this is install.sh's own smoke command
-   * (install.sh:3643): node <root>/scripts/hook.mjs <event> <client>.
-   */
+  /** The session-start hook as the host runs it, for the validation smoke test (install.sh:3643). */
   function sessionStartRegistration(ctx, sel) {
-    const rendered = registrations(ctx, sel)
-      .find((reg) => reg.role === "hook" && reg.event === def.sessionStart.key);
-    if (rendered) return rendered;
-    const hook = ctx.platform.path.join(integration(ctx, sel), "scripts", "hook.mjs");
-    return {
-      host: sel.id, client: client(sel), role: "hook", event: def.sessionStart.key, form: "exec",
-      command: ctx.platform.nodeBin, args: [hook, def.sessionStart.arg, client(sel)],
-    };
+    return registrations(ctx, sel).find((reg) => reg.role === "hook" && reg.event === def.sessionStart.key);
   }
 
   return {
@@ -310,7 +298,7 @@ export default createConfigHost({
   ids: ["cursor"],
   kind: "cursor",
   adoptSkills: true,
-  sessionStart: { key: "sessionStart", arg: "sessionStart" },
+  sessionStart: { key: "sessionStart" },
   planPaths: (ctx, sel) => [sel.paths.hooks, sel.paths.mcp, rulePath(ctx, sel), ctx.paths.integration("cursor")],
   configFiles: (ctx, sel) => ({ hooks: sel.paths.hooks, mcp: sel.paths.mcp }),
   writeConfigs(ctx, sel, root) {
