@@ -926,14 +926,16 @@ function createHashHex(data) {
   return createHash("sha256").update(data).digest("hex");
 }
 
-// The user PATH in HKCU, saved and put back: the zip path writes it.
-async function withUserPathRestored(shell, fn) {
-  const read = await run(shell.file, commandArgs("(Get-Item -LiteralPath 'registry::HKEY_CURRENT_USER\\Environment').GetValue('Path', '', 'DoNotExpandEnvironmentNames')"));
-  const saved = read.stdout.replace(/\r?\n$/u, "");
+// The user PATH in HKCU, saved and put back with its value kind: the zip path writes it.
+async function withUserPathRestored(shell, dir, fn) {
+  const saved = await readUserPath(shell, dir);
   try {
     return await fn();
   } finally {
-    await run(shell.file, commandArgs(`Set-ItemProperty -Type ExpandString -LiteralPath 'registry::HKEY_CURRENT_USER\\Environment' -Name Path -Value ${psQuote(saved)}`));
+    const type = saved.kind === "String" ? "String" : "ExpandString";
+    const restored = await run(shell.file, commandArgs(`Set-ItemProperty -Type ${type} -LiteralPath '${USER_ENV_KEY}' -Name Path -Value $env:OV_VALUE`),
+      { env: { ...process.env, OV_VALUE: saved.value } });
+    assert.equal(restored.code, 0, restored.stdout + restored.stderr);
   }
 }
 
@@ -954,7 +956,7 @@ async function readUserPath(shell, dir) {
   assert.equal(result.code, 0, result.stdout + result.stderr);
   const read = JSON.parse(readFileSync(out, "utf8").replace(/^\uFEFF/u, ""));
   rmSync(out);
-  return { entries: read.value.split(";").filter(Boolean), kind: read.kind };
+  return { value: read.value, entries: read.value.split(";").filter(Boolean), kind: read.kind };
 }
 
 /** Put an entry naming a variable in front of the user PATH, kept unexpanded (REG_EXPAND_SZ). */
@@ -972,7 +974,7 @@ for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
     const box = sandbox({ withNode: false });
     const site = nodeSite();
     try {
-      await withUserPathRestored(shell, () => withServer({ ...site.routes, "/dl/memory-plugin-shared/installer.zip": stubZip() }, async (base) => {
+      await withUserPathRestored(shell, box.root, () => withServer({ ...site.routes, "/dl/memory-plugin-shared/installer.zip": stubZip() }, async (base) => {
         await seedUserPath(shell);
         const env = envWith(box.env, {
           OPENVIKING_DOWNLOAD_BASE: `${base}/dl`, OPENVIKING_NODE_DIST: `${base}/node`, OPENVIKING_NODE_SOURCE: "zip", STUB_EXIT: "0",
@@ -1022,7 +1024,7 @@ for (const shell of SHELLS.length ? SHELLS : [{ name: "PowerShell" }]) {
       const isElevated = elevated.stdout.trim() === "True";
       // GitHub's Windows runners are elevated, so CI proves the default choice, not only the named one.
       if (process.env.GITHUB_ACTIONS === "true") assert.ok(isElevated, `the runner is not elevated: ${elevated.stdout}${elevated.stderr}`);
-      await withUserPathRestored(shell, () => withServer({ ...site.routes, "/dl/memory-plugin-shared/installer.zip": stubZip() }, async (base) => {
+      await withUserPathRestored(shell, box.root, () => withServer({ ...site.routes, "/dl/memory-plugin-shared/installer.zip": stubZip() }, async (base) => {
         const env = envWith(box.env, {
           OPENVIKING_DOWNLOAD_BASE: `${base}/dl`, OPENVIKING_NODE_DIST: `${base}/node`, STUB_EXIT: "0",
           // Not elevated (a developer's machine): ask for winget by name.
