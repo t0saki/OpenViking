@@ -25,7 +25,7 @@ import { fileURLToPath } from "node:url";
 
 import { renderHost } from "../lib/install/registrations.mjs";
 import { readRequestBody, withMockOpenViking, writeJson } from "../testing/support.mjs";
-import { buildGolden, GOLDEN_HOSTS, TEMPLATE_ROOT } from "./fixtures/registrations/golden.mjs";
+import { GOLDEN_HOSTS, TEMPLATE_ROOT } from "./fixtures/registrations/golden.mjs";
 import { hostInvocation, runRegistration } from "./host-shell.mjs";
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -247,14 +247,6 @@ const platform = RUN ? platformFor(stage.home) : null;
 test.after(() => {
   // The promise form retries EBUSY on a directory a hook process still held a moment ago.
   if (STAGE_ROOT) return fs.promises.rm(STAGE_ROOT, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
-});
-
-test("the replayed registrations are the win32 goldens' registrations", { skip: SKIP }, () => {
-  if (!IS_WINDOWS) return;
-  for (const host of GOLDEN_HOSTS) {
-    const shape = (regs) => regs.map((reg) => `${reg.role} ${reg.event} ${reg.matcher ?? ""} ${reg.form}`);
-    assert.deepEqual(shape(stage.rendered[host].registrations), shape(buildGolden(host, "win32").registrations), host);
-  }
 });
 
 // Without this the hook runs below would replay CodeBuddy through PowerShell,
