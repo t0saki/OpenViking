@@ -24,6 +24,8 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
+import { envWith } from "../lib.mjs";
+
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 
 const VERSION = process.env.OVSMOKE_KIMI_VERSION || "2.9.0";
@@ -53,7 +55,9 @@ export default {
       const ps = path.join(process.env.SystemRoot || "C:\\Windows", "System32", "WindowsPowerShell", "v1.0", "powershell.exe");
       const script = "$ProgressPreference = 'SilentlyContinue'; irm https://code.kimi.com/kimi-code/install.ps1 | iex";
       const result = await ctx.run(ps, ["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", script], {
-        env: { ...ctx.env, KIMI_VERSION: VERSION, KIMI_INSTALL_DIR: path.join(ctx.toolsDir, "kimi"), KIMI_NO_MODIFY_PATH: "1" },
+        // No PSModulePath: the job's pwsh 7 module path makes Windows PowerShell 5.1 fail to load
+        // Microsoft.PowerShell.Utility (Get-FileHash not found in Kimi's install.ps1).
+        env: envWith(ctx.env, { PSModulePath: undefined, KIMI_VERSION: VERSION, KIMI_INSTALL_DIR: path.join(ctx.toolsDir, "kimi"), KIMI_NO_MODIFY_PATH: "1" }),
         timeoutMs: 10 * 60_000, label: "kimi install.ps1", stdin: "",
       });
       if (result.code !== 0 || !existsSync(kimiExe(ctx))) return { ok: false, detail: (result.stdout + result.stderr).slice(-2000) };
