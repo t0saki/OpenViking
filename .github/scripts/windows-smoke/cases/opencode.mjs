@@ -23,6 +23,8 @@ import path from "node:path";
 const VERSION = process.env.OVSMOKE_OPENCODE_VERSION || "2.4.5";
 const PROVIDER = "ovmock";
 const MODEL = "gpt-mock";
+const IS_WINDOWS = process.platform === "win32";
+const COMMIT = { name: "dispose (commit)", method: "POST", path: /^\/api\/v1\/sessions\/[^/]+\/commit$/u };
 
 function opencodeExe(ctx) {
   const pkg = ctx.isWindows
@@ -103,8 +105,12 @@ export default {
       { name: "prompt (recall)", method: "POST", path: /^\/api\/v1\/search\/(search|find|recall)$/u },
       // execution ended: the turn is captured into the session.
       { name: "execution.ended (capture)", method: "POST", path: /^\/api\/v1\/sessions\/[^/]+\/messages(\/batch)?$/u, containsPrompt: true, containsReply: true },
-      // plugin dispose at the end of `opencode run`: the session is committed.
-      { name: "dispose (commit)", method: "POST", path: /^\/api\/v1\/sessions\/[^/]+\/commit$/u },
+      // Plugin dispose at the end of `opencode run` commits the session, but only where the
+      // standalone server gets SIGTERM. On Windows OpenCode 2.4.5 stops it with
+      // `taskkill /pid <pid> /T /F` (its child-process spawner's win32 branch), so the server
+      // never shuts down, the plugin is never disposed and no commit is sent. Checked off
+      // Windows; recorded as the observation disposeCommit on Windows.
+      ...(IS_WINDOWS ? [] : [COMMIT]),
     ],
     userAgent: /^openviking-memory-opencode\//u,
     recallReachesModel: true,
@@ -128,7 +134,11 @@ export default {
     return out;
   },
 
-  observe(ctx, { turn, probes, debug }) {
+  observe(ctx, { turn, probes, debug, ovEntries }) {
+    const commits = ovEntries.filter((e) => e.method === COMMIT.method && COMMIT.path.test(e.path));
+    const shutdown = String(turn.stderr).split(/\r?\n/u).filter((l) => /shutdown|dispose/iu.test(l)).map((l) => l.slice(0, 300));
+    ctx.note("disposeCommit", commits.length ? `sent (${commits.length})` : "not sent (the plugin was not disposed)");
+    ctx.note("serverShutdownLines", shutdown);
     ctx.note("pluginHookStages", [...new Set(debug.map((l) => `${l.hook} ${l.stage}`))]);
     ctx.note("opencodePluginLogLines", pluginLogLines(turn.stderr).slice(0, 40).map((l) => l.slice(0, 500)));
     const proxies = probes.filter((p) => !p.worker && /mcp-proxy\.mjs$/u.test(String(p.argv?.[1] || p.argv?.[0] || "")));
