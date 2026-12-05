@@ -99,7 +99,10 @@ export default {
       ``,
     ].join("\n");
     writeFileSync(path.join(home, "config.toml"), toml);
-    ctx.setEnv({ [KEY_ENV]: "sk-ovsmoke-dummy", CODEX_HOME: undefined, RUST_LOG: "codex_hooks=debug,codex_core::hook_runtime=debug,warn" });
+    // CODEX_HOME is set explicitly: on Windows Codex finds its home through the shell's known
+    // Profile folder, not USERPROFILE (run 47454552515: it read C:\Users\runneradmin\.codex while
+    // the installer, following USERPROFILE, wrote into the smoke profile). Both honor CODEX_HOME.
+    ctx.setEnv({ [KEY_ENV]: "sk-ovsmoke-dummy", CODEX_HOME: home, RUST_LOG: "codex_hooks=debug,codex_core::hook_runtime=debug,warn" });
   },
 
   turn(ctx) {
