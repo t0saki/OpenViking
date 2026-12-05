@@ -154,6 +154,17 @@ export default {
     ctx.check("the installer's validation found no duplicate registration", !/still registered as a package/u.test(install.stdout + install.stderr), "");
     const list = await ctx.run(piShim(ctx), ["list"], { label: "pi list after install" });
     ctx.note("piListAfterInstall", `${list.code} ${list.stdout.trim()} ${list.stderr.trim()}`.slice(0, 1500));
+    // The installer's "Verify" next step: the extension's doctor, run with node (it imports
+    // ../config.ts through Node's type stripping) against the mock.
+    const doctor = await ctx.run(ctx.which("node") || process.execPath, [path.join(extensionDir(ctx), "scripts", "ov-memory-doctor.mjs")],
+      { label: "pi doctor", timeoutMs: 120_000 });
+    ctx.note("piDoctor", `exit ${doctor.code}\n${(doctor.stdout + doctor.stderr).slice(-3000)}`);
+    // The mock's /health returns no identity for the dummy key, so "api key rejected" is expected;
+    // any other failure (a crash, the install or config checks) is not.
+    const text = doctor.stdout + doctor.stderr;
+    const failures = text.split(/\r?\n/u).filter((line) => /^\s*✗/u.test(line) && !/api key rejected/u.test(line));
+    ctx.check("the extension's doctor runs to its summary on this machine (Verify step)",
+      /== Summary ==/u.test(text) && failures.length === 0, `exit ${doctor.code}\n${failures.join("\n")}\n${text.slice(-1500)}`);
   },
 
   observe(ctx, { turn, probes }) {
