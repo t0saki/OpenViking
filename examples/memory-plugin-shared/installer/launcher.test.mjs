@@ -426,10 +426,12 @@ ConvertTo-Json -Compress -InputObject @{ errors = @($errors | ForEach-Object { $
 $list = ConvertTo-LauncherArgs @('--yes', '--harness', @('claude', 'codex'), '--api-key', '', 5, $null, '--url', 'https://h/p?a=1&b="q"')
 $one = ConvertTo-LauncherArgs @(,@('a', 'b'))
 $none = ConvertTo-LauncherArgs $null
+# As Invoke-Main builds it, in base64: piped stdout is in the console code page on Windows, which cannot carry the CJK.
+function Json($a) { [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes((ConvertTo-Json -InputObject ([string[]]$a) -Compress))) }
 $tricky = @('', 'a"b', 'c\\d', 'e\\', '\u00e9\u5f20\u4e09', ([string][char]0xD83D + [char]0xDE00), "line1\`nline2", "tab\`t", '{"k":[1]}')
 ConvertTo-Json -Compress -InputObject @{
   list = $list; listType = $list.GetType().Name; one = $one; none = @($none).Count; noneType = $none.GetType().Name
-  json = (ConvertTo-JsonArray $list); tricky = (ConvertTo-JsonArray $tricky); empty = (ConvertTo-JsonArray @())
+  json = (Json $list); tricky = (Json $tricky); empty = (Json @())
 }
 `);
     assert.deepEqual(out.list, ["--yes", "--harness", "claude,codex", "--api-key", "", "5", "", "--url", 'https://h/p?a=1&b="q"']);
@@ -437,10 +439,10 @@ ConvertTo-Json -Compress -InputObject @{
     assert.deepEqual(out.one, ["a,b"]);
     assert.equal(out.none, 0);
     assert.equal(out.noneType, "String[]");
-    assert.deepEqual(JSON.parse(out.json), out.list);
-    assert.match(out.tricky, /^[\x20-\x7e]*$/u, "ASCII only");
-    assert.deepEqual(JSON.parse(out.tricky), ["", 'a"b', "c\\d", "e\\", "é张三", "😀", "line1\nline2", "tab\t", '{"k":[1]}']);
-    assert.equal(out.empty, "[]");
+    const json = (text) => JSON.parse(Buffer.from(text, "base64").toString("utf8"));
+    assert.deepEqual(json(out.json), out.list);
+    assert.deepEqual(json(out.tricky), ["", 'a"b', "c\\d", "e\\", "é张三", "😀", "line1\nline2", "tab\t", '{"k":[1]}']);
+    assert.deepEqual(json(out.empty), []);
   });
 
   test(`${shell.name}: native arguments are quoted the way Windows programs split them`, { skip }, async () => {
@@ -448,10 +450,10 @@ ConvertTo-Json -Compress -InputObject @{
     const out = await runHarness(shell, `
 $values = ConvertFrom-Json -InputObject '${JSON.stringify(values).replace(/'/gu, "''")}'
 $quoted = @($values | ForEach-Object { ConvertTo-CommandLineArg $_ })
-# Escaped to ASCII: piped stdout is in the console code page on Windows, which cannot carry the CJK.
-'{"line":' + (ConvertTo-JsonText ($quoted -join ' ')) + '}'
+# In base64: piped stdout is in the console code page on Windows, which cannot carry the CJK.
+'{"line":"' + [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes(($quoted -join ' '))) + '"}'
 `);
-    assert.deepEqual(splitWindowsCommandLine(out.line), values);
+    assert.deepEqual(splitWindowsCommandLine(Buffer.from(out.line, "base64").toString("utf8")), values);
   });
 
   test(`${shell.name}: the launcher's own options and language`, { skip }, async () => {
