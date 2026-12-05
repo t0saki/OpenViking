@@ -7,12 +7,10 @@ import test from "node:test";
 
 import { HARNESSES } from "./catalog.mjs";
 import { checkPathNode, countSteps, main, stepTitle } from "./install.mjs";
-import { engineRoot } from "./layout.mjs";
 import { createPlatform, memoryProbe } from "./platform.mjs";
 
 const WIN = process.platform === "win32";
-// A win32 install copies the running engine under the OpenViking home.
-const ENGINE = { root: WIN ? engineRoot() : "/nowhere", kind: "zip", checkoutDir: null };
+const ENGINE = { root: "/nowhere", kind: "zip", checkoutDir: null };
 /** A `~/...` path as the plan shows it on this OS. */
 const shown = (text) => (WIN ? text.replaceAll("/", "\\") : text);
 /** install.sh's re-run command, or the Windows launcher's. */
@@ -58,7 +56,7 @@ function fakeHosts({ install = {}, uninstall = {}, validate = {}, planned = true
  * ';'-separated and a CLI is a .cmd; the profile name has a space, an
  * apostrophe and CJK, as a Windows user name can.
  */
-function setup(t, { env = {}, bins = [] } = {}) {
+function setup(t, { env = {}, bins = [], os = WIN ? "win32" : "linux" } = {}) {
   const home = mkdtempSync(join(tmpdir(), "ov-engine-Jane O'Doe 张三-"));
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const bin = join(home, "bin");
@@ -83,7 +81,7 @@ function setup(t, { env = {}, bins = [] } = {}) {
     }
     : { HOME: home, PATH: `${bin}:/bin:/usr/bin` };
   const platform = createPlatform({
-    os: WIN ? "win32" : "linux",
+    os,
     // One download base: no race, no network.
     env: { ...osEnv, OPENVIKING_SKIP_VERSION_CHECK: "1", OPENVIKING_INSTALLER_REEXEC: "0", OPENVIKING_DOWNLOAD_BASE: "https://dl.invalid/dl", ...env },
   });
@@ -285,6 +283,23 @@ test("--uninstall: only the installer-removed hosts, in install.sh's order, no c
   const kimi = fakeHosts({ uninstall: { kimicode: { status: "failed", fatal: true } } });
   assert.equal(await run(failing, ["--yes", "--uninstall", "--harness", "kimicode,copilot"], { hosts: kimi.hosts }), 1);
   assert.ok(!kimi.calls.some(([kind, id]) => kind === "uninstall" && id === "copilot"));
+});
+
+test("--yes dsh-desktop: the Desktop dsh the run resolves gets the plugin added", async (t) => {
+  // Desktop ships for macOS and Windows; the engine reads only platform.os, so POSIX runs this as darwin.
+  const dir = mkdtempSync(join(tmpdir(), "ov-dsh-"));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const cli = join(dir, WIN ? "dsh.cmd" : "dsh");
+  const env = setup(t, { os: WIN ? "win32" : "darwin", env: { OPENVIKING_DSH_DESKTOP_CLI: cli } });
+  const log = join(env.home, "dsh.log");
+  writeFileSync(`${cli}.cjs`, `require("fs").appendFileSync(${JSON.stringify(log)}, process.argv.slice(2).join(" ") + "\\n");
+if (process.argv.includes("ls")) console.log("@openviking/dsh-memory-plugin@latest");`);
+  writeFileSync(cli, WIN ? `@"${process.execPath}" "%~f0.cjs" %*\r\n` : `#!/bin/sh\nexec "${process.execPath}" "$0.cjs" "$@"\n`, { mode: 0o755 });
+  mkdirSync(join(env.home, ".dsh", "profiles", "desktop"), { recursive: true });
+  writeFileSync(join(env.home, ".dsh", "profiles", "desktop", "package.json"), '{"dsh":{"profile":{"bundles":["@openviking/dsh-memory-plugin"]}}}');
+  const code = await run(env, ["--yes", "--lang", "en", "--harness", "dsh-desktop", "--url", "http://127.0.0.1:9", "--api-key", ""]);
+  assert.equal(code, 0, env.errors());
+  assert.match(readFileSync(log, "utf8"), /^plugin --profile desktop add @openviking\/dsh-memory-plugin@latest$/mu);
 });
 
 test("step titles and the step count follow install.sh", () => {

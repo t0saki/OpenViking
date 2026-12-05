@@ -268,7 +268,7 @@ export async function main({ argv = process.argv.slice(2), platform: given, io: 
     const state = {
       connection: null, release: { version: "", bundleUrl: "", sha256: "", gitUrl: "" }, downloadBase: "",
       claudeMarketplaceUrl: "", codexGitUrl: "", sourceMode: "", statusline: options.statusline || "",
-      cliPrefix: "", dshProfile: "", dshDesktopCli: "", selection: null, selections: [],
+      cliPrefix: "", dshProfile: "", selection: null, selections: [],
       downloadBases: downloadBases(platform),
       installCommand: installCommand(platform, installSite(platform)),
     };
