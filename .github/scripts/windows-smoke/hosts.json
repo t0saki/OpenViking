@@ -1,5 +1,5 @@
 {
   "hosts": [
-    { "id": "kimicode", "git": ["hidden", "present"], "powershell": ["5.1", "7"] }
+    { "id": "kimicode", "git": ["present"], "powershell": ["5.1", "7"] }
   ]
 }

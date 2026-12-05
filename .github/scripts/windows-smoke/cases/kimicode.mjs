@@ -141,6 +141,7 @@ export default {
       if (/hook/iu.test(line)) hookLines.push(line.slice(0, 400));
     }
     ctx.note("kimiAcpMessages", updates);
+    ctx.note("mcpProcesses", turn.stderr.split(/\r?\n/u).filter((l) => l.startsWith("[smoke] mcp process: ")).map((l) => l.slice(21)));
     ctx.note("kimiHookLines", hookLines.slice(0, 20));
     const hooks = probes.filter((p) => !p.worker && !/mcp-proxy\.mjs$/u.test(String(p.argv?.[0] || "")));
     ctx.note("hookEvents", hooks.map((p) => (p.argv || []).slice(1, 2).join(" ")));

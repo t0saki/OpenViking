@@ -13,7 +13,23 @@
  * Exit 0 when the prompt finished with stopReason end_turn and the session closed.
  */
 
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
+
+/** How the agent started the MCP server: every live process whose command line names mcp-proxy.mjs. */
+function mcpProcesses() {
+  try {
+    if (process.platform !== "win32") {
+      return execFileSync("ps", ["-eo", "pid,ppid,args"], { encoding: "utf8" }).split("\n").filter((l) => /kimicode.servers.mcp-proxy\.mjs/u.test(l) && !/ps -eo/u.test(l)).join("\n");
+    }
+    const ps = `${process.env.SystemRoot || "C:\\Windows"}\\System32\\WindowsPowerShell\\v1.0\\powershell.exe`;
+    const env = { ...process.env };
+    for (const key of Object.keys(env)) if (key.toLowerCase() === "psmodulepath") delete env[key];
+    const query = "[Console]::OutputEncoding = [Text.Encoding]::UTF8; Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'kimicode.servers.mcp-proxy' } | ForEach-Object { $p = Get-CimInstance Win32_Process -Filter \"ProcessId=$($_.ParentProcessId)\"; '{0} parent={1}({2}) exe={3} cmd={4}' -f $_.ProcessId, $p.Name, $_.ParentProcessId, $_.ExecutablePath, $_.CommandLine }";
+    return execFileSync(ps, ["-NoProfile", "-NonInteractive", "-Command", query], { encoding: "utf8", env, windowsHide: true, timeout: 30_000 }).trim();
+  } catch (error) {
+    return `? ${error.message}`;
+  }
+}
 
 const [exe, cwd, prompt, settleArg] = process.argv.slice(2);
 const settleMs = Number(settleArg || 10_000);
@@ -76,6 +92,7 @@ try {
   if (result.error) throw new Error(`session/prompt: ${JSON.stringify(result.error)}`);
   process.stderr.write(`[smoke] stopReason ${result.result?.stopReason}; waiting ${settleMs} ms for the Stop hook\n`);
   await new Promise((resolve) => setTimeout(resolve, settleMs));
+  for (const line of mcpProcesses().split(/\r?\n/u).filter(Boolean)) process.stderr.write(`[smoke] mcp process: ${line}\n`);
   const closed = await request("session/close", { sessionId }, 60_000);
   if (closed.error) throw new Error(`session/close: ${JSON.stringify(closed.error)}`);
   ok = result.result?.stopReason === "end_turn";
