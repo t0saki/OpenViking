@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import { harness } from "../catalog.mjs";
 import { WriteBeforeConfirmError, createContext } from "../context.mjs";
 import { resolveHarnessPaths } from "../detect.mjs";
-import { createPlatform, memoryProbe } from "../platform.mjs";
+import { createPlatform } from "../platform.mjs";
+import { memoryProbe } from "../../testing/memory-probe.mjs";
 import {
   BusyDirectoryError,
   createOpencodeHost,

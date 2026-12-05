@@ -7,7 +7,8 @@ import test from "node:test";
 import { harness } from "../catalog.mjs";
 import { createContext } from "../context.mjs";
 import { resolveHarnessPaths } from "../detect.mjs";
-import { createPlatform, memoryProbe } from "../platform.mjs";
+import { createPlatform } from "../platform.mjs";
+import { memoryProbe } from "../../testing/memory-probe.mjs";
 import {
   chooseCliPrefix, cliSupported, cliUninstallCommand, createCliHost, dirWritable, npmGlobalDirs, npmPrefixFrom, ovPath, passesPrefix,
 } from "./cli.mjs";

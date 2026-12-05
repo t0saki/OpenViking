@@ -9,7 +9,8 @@ import { fileURLToPath } from "node:url";
 import { HOST_SKILLS, harness } from "../catalog.mjs";
 import { createContext } from "../context.mjs";
 import { detectHarness, resolveHarnessPaths } from "../detect.mjs";
-import { createPlatform, memoryProbe } from "../platform.mjs";
+import { createPlatform } from "../platform.mjs";
+import { memoryProbe } from "../../testing/memory-probe.mjs";
 import { deps } from "./cursor.mjs";
 import trae, { legacyMcpPath } from "./trae.mjs";
 

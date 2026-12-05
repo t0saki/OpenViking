@@ -6,7 +6,8 @@ import { UNSET } from "./catalog.mjs";
 import { createContext } from "./context.mjs";
 import { detectLangDefault, langFromLocale } from "./i18n.mjs";
 import { confirmPlan, planEntryLines, planLines, printPlan, warnDefaultConnection } from "./plan.mjs";
-import { createPlatform, memoryProbe } from "./platform.mjs";
+import { createPlatform } from "./platform.mjs";
+import { memoryProbe } from "../testing/memory-probe.mjs";
 import { installCommand } from "./self-copy.mjs";
 import { nextStepLines, onboardingUrl, printSummary } from "./summary.mjs";
 

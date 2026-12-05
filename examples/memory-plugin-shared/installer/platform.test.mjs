@@ -4,7 +4,8 @@ import { tmpdir } from "node:os";
 import { join, win32 } from "node:path";
 import test from "node:test";
 
-import { createPlatform, memoryProbe, retryTransient, writeFileAtomic } from "./platform.mjs";
+import { createPlatform, retryTransient, writeFileAtomic } from "./platform.mjs";
+import { memoryProbe } from "../testing/memory-probe.mjs";
 
 const WIN_HOME = "C:\\Users\\Jane O'Doe 张三";
 

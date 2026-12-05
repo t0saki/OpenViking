@@ -138,7 +138,7 @@ test("runCli timeout on win32 ends the whole tree with taskkill and settles on e
   const { EventEmitter } = await import("node:events");
   const { PassThrough } = await import("node:stream");
   const { win32 } = await import("node:path");
-  const { memoryProbe } = await import("./platform.mjs");
+  const { memoryProbe } = await import("../testing/memory-probe.mjs");
   const killed = [];
   const platform = createPlatform({
     os: "win32",

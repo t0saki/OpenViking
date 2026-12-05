@@ -7,7 +7,8 @@ import test from "node:test";
 
 import { HARNESSES } from "./catalog.mjs";
 import { checkPathNode, countSteps, main, stepTitle } from "./install.mjs";
-import { createPlatform, memoryProbe } from "./platform.mjs";
+import { createPlatform } from "./platform.mjs";
+import { memoryProbe } from "../testing/memory-probe.mjs";
 
 const WIN = process.platform === "win32";
 const ENGINE = { root: "/nowhere", kind: "zip", checkoutDir: null };

@@ -11,7 +11,8 @@ import { antigravityLauncher } from "../../lib/install/registrations.mjs";
 import { harness } from "../catalog.mjs";
 import { WriteBeforeConfirmError, createContext } from "../context.mjs";
 import { detectHarness, resolveHarnessPaths } from "../detect.mjs";
-import { copyTree, createPlatform, memoryProbe } from "../platform.mjs";
+import { copyTree, createPlatform } from "../platform.mjs";
+import { memoryProbe } from "../../testing/memory-probe.mjs";
 import {
   antigravityFindsNode, antigravityNext, createAntigravityHost, parseVersion, quotedNodeNotice, registrationsFromHooks, renderAntigravityPlugin, userHasOpenVikingServer,
 } from "./antigravity.mjs";

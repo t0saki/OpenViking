@@ -7,7 +7,8 @@ import { fileURLToPath } from "node:url";
 import { ALIASES, FLAGS, HARNESSES, MENU_ORDER, UNINSTALL_IDS, harness } from "./catalog.mjs";
 import { detectHarness, resolveHarnessPaths } from "./detect.mjs";
 import { HOST_MODULES, hostModule } from "./hosts/index.mjs";
-import { createPlatform, memoryProbe } from "./platform.mjs";
+import { createPlatform } from "./platform.mjs";
+import { memoryProbe } from "../testing/memory-probe.mjs";
 
 const installSh = readFileSync(fileURLToPath(new URL("../install.sh", import.meta.url)), "utf8");
 

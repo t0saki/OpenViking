@@ -20,7 +20,8 @@ import { harness } from "../catalog.mjs";
 import { createContext } from "../context.mjs";
 import { resolveHarnessPaths } from "../detect.mjs";
 import { knownLocationsFor } from "../install.mjs";
-import { createPlatform, memoryProbe } from "../platform.mjs";
+import { createPlatform } from "../platform.mjs";
+import { memoryProbe } from "../../testing/memory-probe.mjs";
 
 export const EXAMPLES = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
 export const WIN_HOME = "C:\\Users\\Jane O'Doe 张三";
