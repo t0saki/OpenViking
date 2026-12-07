@@ -481,6 +481,9 @@ export const OUTPUT_IGNORED = Object.freeze([
   // says so. The engine always ships lib/install (installer/layout.mjs ENGINE_FILES), which is
   // what install.sh does when run from a checkout.
   /^!! {1,2}(?:Installer runtime not found; remove the OpenViking hook and MCP entries by hand from:|未找到安装器运行时，请手动移除以下文件中的 OpenViking hook 与 MCP 条目：)/u,
+  // bash itself, before install.sh runs, on a machine without the locale a
+  // test sets (GitHub's Ubuntu runners have no zh_TW).
+  /^bash: warning: setlocale: /u,
 ]);
 
 /**
