@@ -89,7 +89,7 @@ examples/agent-hook-plugin/
   hosts/index.mjs              loadHost(id)：按需导入 hosts/<id>/host.mjs
   hosts/<host>/                host.mjs、decode.mjs、注册文件、fixtures/、宿主独有的部分
 
-examples/memory-plugin-shared/ 安装器（install.sh）、sync.mjs、发布工具及其测试
+examples/memory-plugin-shared/ 安装器（install.sh；Windows 用 install.ps1 和 installer/）、sync.mjs、发布工具及其测试
 ```
 
 宿主目录：`claude-code`、`codex`、`cursor`、`trae`（同时服务 `trae-cn`）、`antigravity`、`zcode`、`kimicode`、`codebuddy`、`qoder`、`copilot`。Claude Code 目录还包含 statusline 状态、压缩器、doctor、seal 和 skill-experience 代码；Codex 目录包含压缩器、usage 和 doctor 代码。
@@ -240,7 +240,7 @@ node examples/memory-plugin-shared/sync.mjs
 
 ### 8.2 安装与卸载的行为要求
 
-复用 [`install.sh`](https://github.com/volcengine/OpenViking/blob/main/examples/memory-plugin-shared/install.sh)。JSON/JSONC 合并逻辑放在 [`lib/install/`](https://github.com/volcengine/OpenViking/tree/main/examples/memory-plugin-shared/lib/install/)。安装器应当：
+复用 [`install.sh`](https://github.com/volcengine/OpenViking/blob/main/examples/memory-plugin-shared/install.sh)。JSON/JSONC 合并逻辑放在 [`lib/install/`](https://github.com/volcengine/OpenViking/tree/main/examples/memory-plugin-shared/lib/install/)。Windows 上由 [`installer/`](https://github.com/volcengine/OpenViking/tree/main/examples/memory-plugin-shared/installer/) 里的 Node.js 安装器完成安装，每个 Agent 在 `installer/hosts/` 下有一个模块，所以新增 Agent 时也要在那里加上对应步骤；两个安装器结果不一致时，`install-parity.test.mjs` 会失败。安装器应当：
 
 1. 在修改用户配置前解析、校验并准备好所需文件。无效 JSON/JSONC 必须报错并保留原文件。
 2. 幂等，不产生重复的 hook/MCP 条目。保留其他插件、用户设置和有意义的注释。
