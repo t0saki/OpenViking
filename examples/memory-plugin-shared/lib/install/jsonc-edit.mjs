@@ -239,7 +239,7 @@ function hasTopLevelProperty(s, objectRange) {
 
 function objectEndsWithComma(s, objectRange) {
   const body = s.slice(objectRange.start + 1, objectRange.end);
-  return body.trimEnd().endsWith(",");
+  return stripJsonc(body).trimEnd().endsWith(",");
 }
 
 function rangeHasValue(s, range) {
