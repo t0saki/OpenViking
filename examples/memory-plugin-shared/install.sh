@@ -2931,7 +2931,8 @@ uninstall_agent_integrations() {
     # ZCode reads hooks/MCP from config.json, not standalone files.
     # Use a node script to strip openviking entries from config.json.
     # Safe read: ENOENT → skip; parse error → skip (do NOT overwrite user data).
-    "$NODE_BIN" - "$HOME/.zcode/cli/config.json" <<'CLEAN_NODE' 2>/dev/null || true
+    # A failed write stops here, before the runtime the entries point at is removed.
+    "$NODE_BIN" - "$HOME/.zcode/cli/config.json" <<'CLEAN_NODE' || return 1
 const fs = require("node:fs");
 const configPath = process.argv[2];
 if (!fs.existsSync(configPath)) process.exit(0);

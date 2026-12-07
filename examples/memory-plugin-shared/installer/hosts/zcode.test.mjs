@@ -303,6 +303,18 @@ test("uninstall leaves a malformed config.json alone and still finishes", async 
   assert.equal(fs.readFileSync(configPath, "utf8"), "{ broken");
 });
 
+test("uninstall stops on a config.json write failure, before the runtime is removed", async (t) => {
+  const { home, ctx, sel } = realSetup(t);
+  const configPath = path.join(home, ".zcode", "cli", "config.json");
+  fs.mkdirSync(path.dirname(configPath), { recursive: true });
+  fs.writeFileSync(configPath, JSON.stringify({ hooks: { events: { SessionStart: [TAGGED_GROUP] } } }));
+  fs.mkdirSync(ctx.paths.integration("zcode"), { recursive: true });
+  ctx.confirm();
+  ctx.writeText = () => { throw Object.assign(new Error("EPERM: config.json is busy"), { code: "EPERM" }); };
+  assert.deepEqual(await zcode.uninstall(ctx, sel), { status: "failed", fatal: true });
+  assert.ok(fs.existsSync(ctx.paths.integration("zcode")));
+});
+
 test("a malformed config.json stops the install with install.sh's warning", async (t) => {
   const lines = [];
   const { home, ctx, sel } = realSetup(t, lines);

@@ -82,12 +82,11 @@ export default createConfigHost({
     ctx.info(`${t("ZCode skills installed:", "ZCode skill 已安装：")} ${sel.paths.skills}`);
   },
   removeConfigs(ctx, sel) {
-    // install.sh runs this cleanup with `|| true`: a problem here never stops the uninstall.
-    try {
-      const cleaned = cleanZcodeConfig(ctx.readText(sel.paths.config), { isWindows: ctx.platform.isWindows });
-      // install.sh renames a fresh file over it (install.sh:2963-2965), so the mode is 0644 less the umask.
-      if (cleaned !== null) ctx.writeText(sel.paths.config, cleaned, { mode: 0o644 });
-    } catch {}
+    // An absent or malformed config is left alone; a failed write stops the uninstall
+    // before the runtime the entries point at is removed.
+    const cleaned = cleanZcodeConfig(ctx.readText(sel.paths.config), { isWindows: ctx.platform.isWindows });
+    // install.sh renames a fresh file over it (install.sh:2963-2965), so the mode is 0644 less the umask.
+    if (cleaned !== null) ctx.writeText(sel.paths.config, cleaned, { mode: 0o644 });
     // The intermediate files the install rendered.
     ctx.remove(sel.paths.hooks);
     ctx.remove(sel.paths.mcp);
