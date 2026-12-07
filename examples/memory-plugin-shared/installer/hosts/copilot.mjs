@@ -60,8 +60,9 @@ export default createConfigHost({
   removeConfigs(ctx, sel) {
     // `os`: on win32 the write retries while Copilot or an editor briefly holds the file.
     hostJsonConfig.removeHostJsonConfigs({ hooksPath: sel.paths.hooks, mcpPath: sel.paths.mcp, os: ctx.platform.os });
-    // The hooks file's name is ours and nothing else writes it, so no emptied copy stays.
-    ctx.remove(sel.paths.hooks);
+    // The hooks file is ours: delete it unless hooks that are not ours are left in it.
+    const left = ctx.readJson(sel.paths.hooks).hooks;
+    if (!left || !Object.keys(left).length) ctx.remove(sel.paths.hooks);
   },
   removedMessage: (ctx) => ctx.t("Removed GitHub Copilot OpenViking hooks, MCP config and skills.", "已移除 GitHub Copilot OpenViking hooks、MCP 配置与 skill。"),
   next: (ctx) => ctx.t("start a new Copilot session", "新建一个 Copilot 会话"),

@@ -102,6 +102,15 @@ test("install under COPILOT_HOME, warn about another OpenViking hook file, unins
   assert.equal(fs.existsSync(sel.paths.hooks), false);
   assert.ok(fs.existsSync(path.join(copilotHome, "hooks", "theirs.json")));
   assert.deepEqual(JSON.parse(fs.readFileSync(sel.paths.mcp, "utf8")).mcpServers, {});
+
+  // A hook someone else added to our file keeps the file, with only that hook in it.
+  assert.deepEqual(await copilot.install(ctx, sel), { status: "done" });
+  const theirs = { type: "command", bash: "echo theirs" };
+  const withTheirs = JSON.parse(fs.readFileSync(sel.paths.hooks, "utf8"));
+  withTheirs.hooks.sessionStart.push(theirs);
+  fs.writeFileSync(sel.paths.hooks, JSON.stringify(withTheirs));
+  assert.deepEqual(await copilot.uninstall(ctx, sel), { status: "done" });
+  assert.deepEqual(JSON.parse(fs.readFileSync(sel.paths.hooks, "utf8")).hooks, { sessionStart: [theirs] });
 });
 
 test("the other-hook-file scan ignores our own file and unreadable entries", (t) => {

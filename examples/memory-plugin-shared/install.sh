@@ -3033,8 +3033,9 @@ NODE
   fi
   if contains_harness copilot; then
     agent_remove_json_configs "$(copilot_hooks_path)" "$(copilot_mcp_path)"
-    # The hooks file's name is ours and nothing else writes it, so no emptied copy stays.
-    rm -f "$(copilot_hooks_path)"
+    # The hooks file is ours: delete it unless hooks that are not ours are left in it.
+    "$NODE_BIN" -e 'const h = JSON.parse(require("fs").readFileSync(process.argv[1], "utf8")).hooks; process.exit(h && Object.keys(h).length ? 1 : 0)' \
+      "$(copilot_hooks_path)" 2>/dev/null && rm -f "$(copilot_hooks_path)"
     uninstall_host_skills copilot "$(copilot_skills_dir)"
     rm -rf "$OV_HOME/agent-integrations/copilot"
     info "$(t 'Removed GitHub Copilot OpenViking hooks, MCP config and skills.' '已移除 GitHub Copilot OpenViking hooks、MCP 配置与 skill。')"
