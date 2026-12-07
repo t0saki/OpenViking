@@ -65,7 +65,7 @@ export function codexMarketplaceSource(raw, name) {
 export function ensureSectionLine(src, section, key, value) {
   const lines = src.split(/\n/u);
   const header = `[${section}]`;
-  const start = lines.findIndex((line) => line.trim() === header);
+  const start = lines.findIndex((line) => line.replace(/\s+#.*$/u, "").trim() === header);
   if (start === -1) {
     const prefix = src.trimEnd();
     return `${prefix}${prefix ? "\n\n" : ""}${header}\n${key} = ${value}\n`;

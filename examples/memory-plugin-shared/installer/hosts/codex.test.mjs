@@ -24,6 +24,11 @@ test("config.toml: plugin enabled and plugin hooks on, other content kept (insta
   assert.equal(ensureCodexConfigText(ensureCodexConfigText(existing, ID), ID), ensureCodexConfigText(existing, ID));
 });
 
+test("config.toml: a table header with a trailing comment is reused, not duplicated", () => {
+  const existing = `[features] # mine\nfoo = true\n\n[plugins."${ID}"] # mine\nenabled = false\n`;
+  assert.equal(ensureCodexConfigText(existing, ID), `[features] # mine\nfoo = true\n\nplugin_hooks = true\n[plugins."${ID}"] # mine\nenabled = true\n`);
+});
+
 test("TOML strip drops the table and its sub-tables, collapses blank runs (install.sh:2848-2860)", () => {
   const text = `a = 1\n\n\n[mcp_servers."openviking-memory"]\ncommand = "node"\n\n[mcp_servers."openviking-memory".env]\nX = "1"\n\n[other]\nb = 2\n`;
   assert.equal(stripTomlTable(text, 'mcp_servers."openviking-memory"'), "a = 1\n\n[other]\nb = 2\n");

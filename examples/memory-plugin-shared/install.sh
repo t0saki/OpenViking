@@ -2689,7 +2689,7 @@ try { text = fs.readFileSync(path, "utf8"); } catch {}
 function ensureSectionLine(src, section, key, value) {
   const lines = src.split(/\n/);
   const header = `[${section}]`;
-  const start = lines.findIndex((line) => line.trim() === header);
+  const start = lines.findIndex((line) => line.replace(/\s+#.*$/, "").trim() === header);
   if (start === -1) {
     const prefix = src.trimEnd();
     return `${prefix}${prefix ? "\n\n" : ""}${header}\n${key} = ${value}\n`;
