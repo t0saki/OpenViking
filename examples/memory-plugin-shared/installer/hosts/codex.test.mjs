@@ -129,7 +129,7 @@ test("win32 without git: the Codex app's codex.exe, bundle directory, \\\\?\\ so
   assert.ok(calls.every((call) => call.command === appExe));
   assert.equal(writes.get(`${WIN_HOME}\\.codex\\config.toml`), ensureCodexConfigText("", ID));
   const next = codex.nextSteps(ctx, sel);
-  assert.match(next.next, /trust the OpenViking hooks in \/hooks/u);
+  assert.equal(next.next, "trust OpenViking's hooks in Codex Settings → Hooks, then restart Codex");
   assert.equal(next.updates, "re-run this installer");
   const app = `& '${appExe.replace(/'/gu, "''")}'`;
   assert.equal(next.uninstall, `${app} plugin remove ${ID}; ${app} plugin marketplace remove openviking`);
@@ -275,7 +275,7 @@ test("win32 without git: zh text for the bundle install and the hooks trust step
   const sel = selection(ctx.platform, "codex", { bin: "codex" });
   await codex.install(ctx, sel);
   assert.ok(out.join("").includes("未安装 Git，Codex 将从已下载的插件包安装；重新运行本安装脚本即可更新。"));
-  assert.equal(codex.nextSteps(ctx, sel).next, "重启 Codex，然后在 /hooks 中信任 OpenViking hooks（Codex app 中为“设置 > Hooks”）");
+  assert.equal(codex.nextSteps(ctx, sel).next, "在 Codex 的设置 → Hooks 里信任 OpenViking 的 hooks，然后重启 Codex");
 });
 
 test("Helper hooks: only codex-memory-plugin/scripts entries go; foreign hooks and shapes stay", () => {

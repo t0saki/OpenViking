@@ -441,16 +441,15 @@ export default {
     // Codex has only `plugin remove`, TraeCode CLI only `plugin uninstall`.
     const remove = isTraeBin(ctx.platform, sel.bin) ? "uninstall" : "remove";
     const automatic = (ctx.state.codexGitBins || []).includes(sel.bin);
-    const restart = ctx.t(`restart ${label}`, `重启 ${label}`);
     const command = commandForUser(ctx, sel.bin);
     return {
       harness: sel.publicId || "codex",
       title: label,
-      // Codex runs plugin hooks only after the user trusts them (https://learn.chatgpt.com/docs/hooks.md).
-      next: ctx.platform.isWindows && isNativeCodexBin(ctx.platform, sel.bin)
-        ? ctx.t(`${restart}, then trust the OpenViking hooks in /hooks (in the Codex app: Settings > Hooks)`,
-          `${restart}，然后在 /hooks 中信任 OpenViking hooks（Codex app 中为“设置 > Hooks”）`)
-        : restart,
+      // Recall and capture stay off until the user trusts the plugin's hooks.
+      next: isNativeCodexBin(ctx.platform, sel.bin)
+        ? ctx.t("trust OpenViking's hooks in Codex Settings → Hooks, then restart Codex",
+          "在 Codex 的设置 → Hooks 里信任 OpenViking 的 hooks，然后重启 Codex")
+        : ctx.t(`restart ${label}`, `重启 ${label}`),
       updates: automatic
         ? ctx.t(`automatic; ${label} upgrades the marketplace when it starts`, `自动；${label} 启动时升级 marketplace`)
         : ctx.t("re-run this installer", "重新运行本安装脚本"),
