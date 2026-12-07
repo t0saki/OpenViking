@@ -782,7 +782,7 @@ SELECTED_HARNESSES=dsh-desktop
   assert.doesNotMatch(rows, /dsh-desktop/);
   assert.match(rows, /dsh\|dsh /);
   assert.equal(rejected, "rejected:2");
-  assert.match(result.stderr, /macOS only/);
+  assert.match(result.stderr, /not available on Linux/);
 });
 
 test("--dsh-profile desktop routes the dsh harness to dsh-desktop", () => {

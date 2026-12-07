@@ -1,0 +1,270 @@
+{
+  "host": "copilot",
+  "os": "win32",
+  "inputs": {
+    "home": "C:\\Users\\Jane O'Doe 张三",
+    "ovHome": "C:\\Users\\Jane O'Doe 张三\\.openviking",
+    "nodeBin": "C:\\Program Files\\nodejs\\node.exe",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "~/.copilot/hooks/openviking-copilot.json": {
+      "version": 1,
+      "hooks": {
+        "sessionStart": [
+          {
+            "type": "command",
+            "exec": "C:/Program Files/nodejs/node.exe",
+            "args": [
+              "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs",
+              "sessionStart",
+              "copilot"
+            ],
+            "env": {
+              "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+              "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+              "OPENVIKING_HOOK_SOURCE": "copilot"
+            },
+            "timeoutSec": 30
+          }
+        ],
+        "userPromptSubmitted": [
+          {
+            "type": "command",
+            "exec": "C:/Program Files/nodejs/node.exe",
+            "args": [
+              "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs",
+              "userPromptSubmitted",
+              "copilot"
+            ],
+            "env": {
+              "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+              "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+              "OPENVIKING_HOOK_SOURCE": "copilot"
+            },
+            "timeoutSec": 30
+          }
+        ],
+        "preToolUse": [
+          {
+            "type": "command",
+            "matcher": "view|create|edit|grep|glob|bash|powershell",
+            "exec": "C:/Program Files/nodejs/node.exe",
+            "args": [
+              "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/scripts/uri-guard.mjs",
+              "copilot"
+            ],
+            "env": {
+              "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+              "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+              "OPENVIKING_HOOK_SOURCE": "copilot"
+            },
+            "timeoutSec": 5
+          }
+        ],
+        "agentStop": [
+          {
+            "type": "command",
+            "exec": "C:/Program Files/nodejs/node.exe",
+            "args": [
+              "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs",
+              "agentStop",
+              "copilot"
+            ],
+            "env": {
+              "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+              "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+              "OPENVIKING_HOOK_SOURCE": "copilot"
+            },
+            "timeoutSec": 30
+          }
+        ],
+        "preCompact": [
+          {
+            "type": "command",
+            "exec": "C:/Program Files/nodejs/node.exe",
+            "args": [
+              "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs",
+              "preCompact",
+              "copilot"
+            ],
+            "env": {
+              "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+              "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+              "OPENVIKING_HOOK_SOURCE": "copilot"
+            },
+            "timeoutSec": 30
+          }
+        ],
+        "sessionEnd": [
+          {
+            "type": "command",
+            "exec": "C:/Program Files/nodejs/node.exe",
+            "args": [
+              "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs",
+              "sessionEnd",
+              "copilot"
+            ],
+            "env": {
+              "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+              "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+              "OPENVIKING_HOOK_SOURCE": "copilot"
+            },
+            "timeoutSec": 30
+          }
+        ]
+      }
+    },
+    "~/.copilot/mcp-config.json": {
+      "mcpServers": {
+        "openviking": {
+          "type": "stdio",
+          "command": "C:/Program Files/nodejs/node.exe",
+          "args": [
+            "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/servers/mcp-proxy.mjs"
+          ],
+          "tools": [
+            "*"
+          ],
+          "env": {
+            "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+            "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+            "OPENVIKING_HOOK_SOURCE": "copilot"
+          }
+        }
+      }
+    }
+  },
+  "registrations": [
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "hook",
+      "event": "sessionStart",
+      "form": "exec",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs",
+        "sessionStart",
+        "copilot"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "copilot"
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "hook",
+      "event": "userPromptSubmitted",
+      "form": "exec",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs",
+        "userPromptSubmitted",
+        "copilot"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "copilot"
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "hook",
+      "event": "preToolUse",
+      "matcher": "view|create|edit|grep|glob|bash|powershell",
+      "form": "exec",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/scripts/uri-guard.mjs",
+        "copilot"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "copilot"
+      },
+      "timeoutMs": 5000
+    },
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "hook",
+      "event": "agentStop",
+      "form": "exec",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs",
+        "agentStop",
+        "copilot"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "copilot"
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "hook",
+      "event": "preCompact",
+      "form": "exec",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs",
+        "preCompact",
+        "copilot"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "copilot"
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "hook",
+      "event": "sessionEnd",
+      "form": "exec",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/scripts/hook.mjs",
+        "sessionEnd",
+        "copilot"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "copilot"
+      },
+      "timeoutMs": 30000
+    },
+    {
+      "host": "copilot",
+      "client": "copilot",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/copilot/servers/mcp-proxy.mjs"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "copilot"
+      }
+    }
+  ]
+}

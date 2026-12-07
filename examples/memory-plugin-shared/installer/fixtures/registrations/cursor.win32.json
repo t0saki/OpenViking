@@ -1,0 +1,189 @@
+{
+  "host": "cursor",
+  "os": "win32",
+  "inputs": {
+    "home": "C:\\Users\\Jane O'Doe 张三",
+    "ovHome": "C:\\Users\\Jane O'Doe 张三\\.openviking",
+    "nodeBin": "C:\\Program Files\\nodejs\\node.exe",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "~/.cursor/hooks.json": {
+      "version": 1,
+      "hooks": {
+        "sessionStart": [
+          {
+            "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" sessionStart cursor",
+            "timeout": 30
+          }
+        ],
+        "beforeSubmitPrompt": [
+          {
+            "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" beforeSubmitPrompt cursor",
+            "timeout": 20
+          }
+        ],
+        "beforeReadFile": [
+          {
+            "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/uri-guard.mjs\" cursor",
+            "timeout": 15
+          }
+        ],
+        "preToolUse": [
+          {
+            "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" preToolUse cursor",
+            "matcher": "^MCP:session_history$",
+            "timeout": 15
+          }
+        ],
+        "postToolUseFailure": [
+          {
+            "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" postToolUseFailure cursor",
+            "matcher": "^(?!MCP:)",
+            "timeout": 15
+          }
+        ],
+        "afterMCPExecution": [
+          {
+            "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" afterMCPExecution cursor",
+            "timeout": 15
+          }
+        ],
+        "stop": [
+          {
+            "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" stop cursor",
+            "timeout": 30
+          }
+        ],
+        "preCompact": [
+          {
+            "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" preCompact cursor",
+            "timeout": 30
+          }
+        ],
+        "sessionEnd": [
+          {
+            "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" sessionEnd cursor",
+            "timeout": 30
+          }
+        ]
+      }
+    },
+    "~/.cursor/mcp.json": {
+      "mcpServers": {
+        "openviking": {
+          "command": "C:/Program Files/nodejs/node.exe",
+          "args": [
+            "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/cursor/servers/mcp-proxy.mjs"
+          ],
+          "env": {
+            "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+            "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+            "OPENVIKING_HOOK_SOURCE": "cursor"
+          }
+        }
+      }
+    }
+  },
+  "registrations": [
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "sessionStart",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" sessionStart cursor",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "beforeSubmitPrompt",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" beforeSubmitPrompt cursor",
+      "timeoutMs": 20000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "beforeReadFile",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/uri-guard.mjs\" cursor",
+      "timeoutMs": 15000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "preToolUse",
+      "matcher": "^MCP:session_history$",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" preToolUse cursor",
+      "timeoutMs": 15000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "postToolUseFailure",
+      "matcher": "^(?!MCP:)",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" postToolUseFailure cursor",
+      "timeoutMs": 15000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "afterMCPExecution",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" afterMCPExecution cursor",
+      "timeoutMs": 15000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "stop",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" stop cursor",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "preCompact",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" preCompact cursor",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "sessionEnd",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" sessionEnd cursor",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/cursor/servers/mcp-proxy.mjs"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "cursor"
+      }
+    }
+  ]
+}

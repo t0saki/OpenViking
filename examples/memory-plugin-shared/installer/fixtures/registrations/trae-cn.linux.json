@@ -1,0 +1,154 @@
+{
+  "host": "trae-cn",
+  "os": "linux",
+  "inputs": {
+    "home": "/home/Jane O'Doe 张三",
+    "ovHome": "/home/Jane O'Doe 张三/.openviking",
+    "nodeBin": "/usr/bin/node",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "~/.trae-cn/hooks.json": {
+      "version": 1,
+      "hooks": {
+        "SessionStart": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='trae-cn' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/trae-cn/scripts/hook.mjs' session-start trae-cn # openviking-memory",
+                "timeout": 30
+              }
+            ]
+          }
+        ],
+        "UserPromptSubmit": [
+          {
+            "matcher": "",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='trae-cn' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/trae-cn/scripts/hook.mjs' user-prompt-submit trae-cn # openviking-memory",
+                "timeout": 20
+              }
+            ]
+          }
+        ],
+        "PreToolUse": [
+          {
+            "matcher": "Read|Glob|Grep|Bash|RunCommand",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='trae-cn' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/trae-cn/scripts/uri-guard.mjs' trae-cn # openviking-memory",
+                "timeout": 5
+              }
+            ]
+          }
+        ],
+        "PostCompact": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='trae-cn' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/trae-cn/scripts/hook.mjs' post-compact trae-cn # openviking-memory",
+                "timeout": 10
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='trae-cn' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/trae-cn/scripts/hook.mjs' stop trae-cn # openviking-memory",
+                "timeout": 30
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "~/.trae-cn/mcp.json": {
+      "mcpServers": {
+        "openviking": {
+          "command": "/usr/bin/node",
+          "args": [
+            "/home/Jane O'Doe 张三/.openviking/agent-integrations/trae-cn/servers/mcp-proxy.mjs"
+          ],
+          "env": {
+            "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+            "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+            "OPENVIKING_HOOK_SOURCE": "trae-cn"
+          }
+        }
+      }
+    }
+  },
+  "registrations": [
+    {
+      "host": "trae-cn",
+      "client": "trae-cn",
+      "role": "hook",
+      "event": "SessionStart",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='trae-cn' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/trae-cn/scripts/hook.mjs' session-start trae-cn # openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "trae-cn",
+      "client": "trae-cn",
+      "role": "hook",
+      "event": "UserPromptSubmit",
+      "matcher": "",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='trae-cn' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/trae-cn/scripts/hook.mjs' user-prompt-submit trae-cn # openviking-memory",
+      "timeoutMs": 20000
+    },
+    {
+      "host": "trae-cn",
+      "client": "trae-cn",
+      "role": "hook",
+      "event": "PreToolUse",
+      "matcher": "Read|Glob|Grep|Bash|RunCommand",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='trae-cn' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/trae-cn/scripts/uri-guard.mjs' trae-cn # openviking-memory",
+      "timeoutMs": 5000
+    },
+    {
+      "host": "trae-cn",
+      "client": "trae-cn",
+      "role": "hook",
+      "event": "PostCompact",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='trae-cn' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/trae-cn/scripts/hook.mjs' post-compact trae-cn # openviking-memory",
+      "timeoutMs": 10000
+    },
+    {
+      "host": "trae-cn",
+      "client": "trae-cn",
+      "role": "hook",
+      "event": "Stop",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='trae-cn' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/trae-cn/scripts/hook.mjs' stop trae-cn # openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "trae-cn",
+      "client": "trae-cn",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "/usr/bin/node",
+      "args": [
+        "/home/Jane O'Doe 张三/.openviking/agent-integrations/trae-cn/servers/mcp-proxy.mjs"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "trae-cn"
+      }
+    }
+  ]
+}

@@ -1,0 +1,154 @@
+{
+  "host": "trae-cn",
+  "os": "win32",
+  "inputs": {
+    "home": "C:\\Users\\Jane O'Doe 张三",
+    "ovHome": "C:\\Users\\Jane O'Doe 张三\\.openviking",
+    "nodeBin": "C:\\Program Files\\nodejs\\node.exe",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "~/.trae-cn/hooks.json": {
+      "version": 1,
+      "hooks": {
+        "SessionStart": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/trae-cn/scripts/hook.mjs\" session-start trae-cn",
+                "timeout": 30
+              }
+            ]
+          }
+        ],
+        "UserPromptSubmit": [
+          {
+            "matcher": "",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/trae-cn/scripts/hook.mjs\" user-prompt-submit trae-cn",
+                "timeout": 20
+              }
+            ]
+          }
+        ],
+        "PreToolUse": [
+          {
+            "matcher": "Read|Glob|Grep|Bash|RunCommand",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/trae-cn/scripts/uri-guard.mjs\" trae-cn",
+                "timeout": 5
+              }
+            ]
+          }
+        ],
+        "PostCompact": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/trae-cn/scripts/hook.mjs\" post-compact trae-cn",
+                "timeout": 10
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/trae-cn/scripts/hook.mjs\" stop trae-cn",
+                "timeout": 30
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "~/AppData/Roaming/Trae CN/User/mcp.json": {
+      "mcpServers": {
+        "openviking": {
+          "command": "C:/Program Files/nodejs/node.exe",
+          "args": [
+            "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/trae-cn/servers/mcp-proxy.mjs"
+          ],
+          "env": {
+            "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+            "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+            "OPENVIKING_HOOK_SOURCE": "trae-cn"
+          }
+        }
+      }
+    }
+  },
+  "registrations": [
+    {
+      "host": "trae-cn",
+      "client": "trae-cn",
+      "role": "hook",
+      "event": "SessionStart",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/trae-cn/scripts/hook.mjs\" session-start trae-cn",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "trae-cn",
+      "client": "trae-cn",
+      "role": "hook",
+      "event": "UserPromptSubmit",
+      "matcher": "",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/trae-cn/scripts/hook.mjs\" user-prompt-submit trae-cn",
+      "timeoutMs": 20000
+    },
+    {
+      "host": "trae-cn",
+      "client": "trae-cn",
+      "role": "hook",
+      "event": "PreToolUse",
+      "matcher": "Read|Glob|Grep|Bash|RunCommand",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/trae-cn/scripts/uri-guard.mjs\" trae-cn",
+      "timeoutMs": 5000
+    },
+    {
+      "host": "trae-cn",
+      "client": "trae-cn",
+      "role": "hook",
+      "event": "PostCompact",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/trae-cn/scripts/hook.mjs\" post-compact trae-cn",
+      "timeoutMs": 10000
+    },
+    {
+      "host": "trae-cn",
+      "client": "trae-cn",
+      "role": "hook",
+      "event": "Stop",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/trae-cn/scripts/hook.mjs\" stop trae-cn",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "trae-cn",
+      "client": "trae-cn",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/trae-cn/servers/mcp-proxy.mjs"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "trae-cn"
+      }
+    }
+  ]
+}

@@ -1,0 +1,189 @@
+{
+  "host": "cursor",
+  "os": "linux",
+  "inputs": {
+    "home": "/home/Jane O'Doe 张三",
+    "ovHome": "/home/Jane O'Doe 张三/.openviking",
+    "nodeBin": "/usr/bin/node",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "~/.cursor/hooks.json": {
+      "version": 1,
+      "hooks": {
+        "sessionStart": [
+          {
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' sessionStart cursor # openviking-memory",
+            "timeout": 30
+          }
+        ],
+        "beforeSubmitPrompt": [
+          {
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' beforeSubmitPrompt cursor # openviking-memory",
+            "timeout": 20
+          }
+        ],
+        "beforeReadFile": [
+          {
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/uri-guard.mjs' cursor # openviking-memory",
+            "timeout": 5
+          }
+        ],
+        "preToolUse": [
+          {
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' preToolUse cursor # openviking-memory",
+            "matcher": "^MCP:session_history$",
+            "timeout": 5
+          }
+        ],
+        "postToolUseFailure": [
+          {
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' postToolUseFailure cursor # openviking-memory",
+            "matcher": "^(?!MCP:)",
+            "timeout": 10
+          }
+        ],
+        "afterMCPExecution": [
+          {
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' afterMCPExecution cursor # openviking-memory",
+            "timeout": 10
+          }
+        ],
+        "stop": [
+          {
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' stop cursor # openviking-memory",
+            "timeout": 30
+          }
+        ],
+        "preCompact": [
+          {
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' preCompact cursor # openviking-memory",
+            "timeout": 30
+          }
+        ],
+        "sessionEnd": [
+          {
+            "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' sessionEnd cursor # openviking-memory",
+            "timeout": 30
+          }
+        ]
+      }
+    },
+    "~/.cursor/mcp.json": {
+      "mcpServers": {
+        "openviking": {
+          "command": "/usr/bin/node",
+          "args": [
+            "/home/Jane O'Doe 张三/.openviking/agent-integrations/cursor/servers/mcp-proxy.mjs"
+          ],
+          "env": {
+            "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+            "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+            "OPENVIKING_HOOK_SOURCE": "cursor"
+          }
+        }
+      }
+    }
+  },
+  "registrations": [
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "sessionStart",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' sessionStart cursor # openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "beforeSubmitPrompt",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' beforeSubmitPrompt cursor # openviking-memory",
+      "timeoutMs": 20000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "beforeReadFile",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/uri-guard.mjs' cursor # openviking-memory",
+      "timeoutMs": 5000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "preToolUse",
+      "matcher": "^MCP:session_history$",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' preToolUse cursor # openviking-memory",
+      "timeoutMs": 5000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "postToolUseFailure",
+      "matcher": "^(?!MCP:)",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' postToolUseFailure cursor # openviking-memory",
+      "timeoutMs": 10000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "afterMCPExecution",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' afterMCPExecution cursor # openviking-memory",
+      "timeoutMs": 10000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "stop",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' stop cursor # openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "preCompact",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' preCompact cursor # openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "sessionEnd",
+      "form": "sh",
+      "command": "OPENVIKING_INTEGRATION_ID='openviking-memory' OPENVIKING_INTEGRATION_VERSION='GOLDEN' OPENVIKING_HOOK_SOURCE='cursor' '/usr/bin/node' '/home/Jane O'\"'\"'Doe 张三/.openviking/agent-integrations/cursor/scripts/hook.mjs' sessionEnd cursor # openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "/usr/bin/node",
+      "args": [
+        "/home/Jane O'Doe 张三/.openviking/agent-integrations/cursor/servers/mcp-proxy.mjs"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "cursor"
+      }
+    }
+  ]
+}
