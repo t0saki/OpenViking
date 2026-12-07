@@ -41,6 +41,7 @@ jobs:
       INSTALLER_TESTS: >-
         examples/memory-plugin-shared/install-agent-hooks.test.mjs
         examples/memory-plugin-shared/release-marketplace.test.mjs
+        examples/memory-plugin-shared/install-parity.test.mjs
     steps:
       - uses: actions/checkout@v6
 
@@ -82,12 +83,21 @@ jobs:
             examples/*-plugin/*.test.mjs \
             examples/*/hosts/*/*.test.mjs \
             examples/memory-plugin-shared/*.test.mjs \
+            examples/memory-plugin-shared/lib/install/*.test.mjs \
+            examples/memory-plugin-shared/installer/*.test.mjs \
+            examples/memory-plugin-shared/installer/hosts/*.test.mjs \
+            examples/memory-plugin-shared/installer/steps/*.test.mjs \
             agent-plugins/*.test.mjs \
             | grep -vFxf <(printf '%s\n' $INSTALLER_TESTS))
           node --test $files
 
+      # The parity test installs from a release bundle staged once outside the
+      # checkout; staging it here keeps that time out of the test's own budget.
+      - name: Stage the release bundle for the parity test
+        run: node examples/memory-plugin-shared/testing/staged-bundle.mjs
+
       # Staging the marketplace regenerates the shared copies the rest of the
-      # suite imports, and both tests fork whole installs, so they run alone.
+      # suite imports, and these tests fork whole installs, so they run alone.
       - name: Run the installer tests
         run: node --test --test-concurrency=1 $INSTALLER_TESTS
 
