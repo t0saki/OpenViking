@@ -16,6 +16,7 @@ import test from "node:test";
 
 import { ROOT, SKILL_TARGETS } from "./sync.mjs";
 import { stripJsonc } from "./lib/install/jsonc-edit.mjs";
+import { homeEnv } from "./test-home.mjs";
 
 function withTemp(fn) {
   const dir = mkdtempSync(join(tmpdir(), "openviking-entrypoint-"));
@@ -29,8 +30,9 @@ function withTemp(fn) {
 /** Run `<link>/<name>` where `link` is a symlink to `realDir`. */
 function runThroughLink(tmp, realDir, name, args = [], input = "") {
   const link = join(tmp, "link");
-  symlinkSync(realDir, link, "dir");
-  const env = { ...process.env, HOME: tmp };
+  // A junction needs no privilege on Windows; elsewhere it is a plain dir symlink.
+  symlinkSync(realDir, link, process.platform === "win32" ? "junction" : "dir");
+  const env = { ...process.env, ...homeEnv(tmp) };
   delete env.SOURCE_COMMIT;
   return spawnSync(process.execPath, [join(link, name), ...args], {
     input,

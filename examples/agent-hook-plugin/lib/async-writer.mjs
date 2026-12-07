@@ -17,9 +17,32 @@
 
 import { spawn } from "node:child_process";
 
+import { decodeHookInput } from "./hook-io.mjs";
+
 const WORKER_ENV = "OV_HOOK_WORKER";
 
-export async function maybeDetach(cfg, { approve }) {
+/**
+ * How the worker is started. `windowsHide` keeps Windows from opening a
+ * console window for it on every turn: a detached child otherwise gets its
+ * own console (https://nodejs.org/api/child_process.html#optionsdetached),
+ * and libuv adds CREATE_NO_WINDOW only when no stdio is inherited, which
+ * holds here (libuv src/win/process.c). It is ignored elsewhere.
+ *
+ * On Windows the worker stays in its hook's job object: Node has no
+ * breakaway flag. A host that closes a kill-on-close job when the hook exits
+ * ends the write with it; OPENVIKING_WRITE_PATH_ASYNC=0 makes those writes
+ * synchronous.
+ */
+export function workerSpawnOptions(env = process.env) {
+  return {
+    detached: true,
+    stdio: ["pipe", "ignore", "ignore"],
+    windowsHide: true,
+    env: { ...env, [WORKER_ENV]: "1" },
+  };
+}
+
+export async function maybeDetach(cfg, { approve, spawnImpl = spawn }) {
   if (!cfg.writePathAsync) return false;
   if (process.env[WORKER_ENV] === "1") return false;
 
@@ -36,17 +59,18 @@ export async function maybeDetach(cfg, { approve }) {
 
   let child;
   try {
-    child = spawn(process.execPath, [process.argv[1]], {
-      detached: true,
-      stdio: ["pipe", "ignore", "ignore"],
-      env: { ...process.env, [WORKER_ENV]: "1" },
-    });
+    child = spawnImpl(process.execPath, [process.argv[1]], workerSpawnOptions());
   } catch {
     // spawn failed - fall through to sync mode, but we've already drained
     // stdin so hand the payload back via env var path below.
     process.env.OPENVIKING_HOOK_STDIN_CACHE = raw.toString();
     return false;
   }
+
+  // A worker that fails to start reports it as an `error` event; unhandled,
+  // that would crash this hook after it has already answered.
+  child.on("error", () => {});
+  child.stdin?.on("error", () => {});
 
   // Approve first, then write to the detached child. Ordering matters for
   // harnesses that read stdout before waiting for the hook process to exit.
@@ -69,9 +93,9 @@ export async function readHookStdin() {
   if (process.env.OPENVIKING_HOOK_STDIN_CACHE) {
     const cached = process.env.OPENVIKING_HOOK_STDIN_CACHE;
     delete process.env.OPENVIKING_HOOK_STDIN_CACHE;
-    return cached;
+    return decodeHookInput(cached);
   }
   const chunks = [];
   for await (const chunk of process.stdin) chunks.push(chunk);
-  return Buffer.concat(chunks).toString();
+  return decodeHookInput(Buffer.concat(chunks));
 }
