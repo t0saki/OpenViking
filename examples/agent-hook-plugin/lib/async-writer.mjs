@@ -3,8 +3,8 @@
  *
  * When `cfg.writePathAsync` is true and we're not already the worker, we:
  *   1. Drain the parent's stdin (the hook payload)
- *   2. Emit the harness-specific approve/no-op response on stdout immediately
- *   3. Spawn a detached clone of ourselves with env OV_HOOK_WORKER=1
+ *   2. Spawn a detached clone of ourselves with env OV_HOOK_WORKER=1
+ *   3. Once it has started, emit the harness-specific approve/no-op response
  *   4. Feed the drained payload to the worker's stdin, unref, and exit
  *
  * The worker re-enters the same script, maybeDetach returns false (because
@@ -67,10 +67,19 @@ export async function maybeDetach(cfg, { approve, spawnImpl = spawn }) {
     return false;
   }
 
-  // A worker that fails to start reports it as an `error` event; unhandled,
-  // that would crash this hook after it has already answered.
+  // A worker that fails to start reports it as an `error` event instead of a
+  // `spawn` event. Learn which before answering, so the payload is written
+  // here when there is no worker to hand it to.
   child.on("error", () => {});
   child.stdin?.on("error", () => {});
+  const started = await new Promise((resolve) => {
+    child.once("spawn", () => resolve(true));
+    child.once("error", () => resolve(false));
+  });
+  if (!started) {
+    process.env.OPENVIKING_HOOK_STDIN_CACHE = raw.toString();
+    return false;
+  }
 
   // Approve first, then write to the detached child. Ordering matters for
   // harnesses that read stdout before waiting for the hook process to exit.

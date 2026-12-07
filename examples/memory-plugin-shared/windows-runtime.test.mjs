@@ -262,7 +262,7 @@ test("the worker is spawned hidden, detached, with stdin only", () => {
   assert.equal(options.env.PATH, "x");
 });
 
-test("a worker that fails to start after the answer does not crash the hook", async () => {
+test("a worker that fails to start leaves the write to the hook itself", async () => {
   // A child process that runs maybeDetach with a spawn whose child errors.
   const writer = pathToFileURL(join(PLUGIN, "lib", "async-writer.mjs")).href;
   const source = `
@@ -277,7 +277,7 @@ test("a worker that fails to start after the answer does not crash the hook", as
       return child;
     };
     const detached = await maybeDetach({ writePathAsync: true }, { approve: () => process.stdout.write("approved\\n"), spawnImpl });
-    setTimeout(() => process.stdout.write(detached ? "detached\\n" : "sync\\n"), 50);
+    setTimeout(() => process.stdout.write((detached ? "detached " : "sync ") + process.env.OPENVIKING_HOOK_STDIN_CACHE + "\\n"), 50);
   `;
   const result = await new Promise((resolve) => {
     const child = spawn(process.execPath, ["--input-type=module", "-e", source], { env: { ...process.env, OV_HOOK_WORKER: "" } });
@@ -289,7 +289,7 @@ test("a worker that fails to start after the answer does not crash the hook", as
     child.stdin.end("{}");
   });
   assert.equal(result.code, 0, result.stderr);
-  assert.equal(result.stdout, "approved\ndetached\n");
+  assert.equal(result.stdout, "sync {}\n");
 });
 
 test("Copilot's write events finish inside the hook on win32 only", () => {
