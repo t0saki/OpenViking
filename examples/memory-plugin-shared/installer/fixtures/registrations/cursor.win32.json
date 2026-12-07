@@ -36,6 +36,13 @@
             "timeout": 15
           }
         ],
+        "postToolUse": [
+          {
+            "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" postToolUse cursor",
+            "matcher": "^(?!MCP:)",
+            "timeout": 15
+          }
+        ],
         "postToolUseFailure": [
           {
             "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" postToolUseFailure cursor",
@@ -121,6 +128,16 @@
       "matcher": "^MCP:session_history$",
       "form": "powershell",
       "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" preToolUse cursor",
+      "timeoutMs": 15000
+    },
+    {
+      "host": "cursor",
+      "client": "cursor",
+      "role": "hook",
+      "event": "postToolUse",
+      "matcher": "^(?!MCP:)",
+      "form": "powershell",
+      "command": "& 'C:/Program Files/nodejs/node.exe' \"$env:USERPROFILE/.openviking/agent-integrations/cursor/scripts/hook.mjs\" postToolUse cursor",
       "timeoutMs": 15000
     },
     {

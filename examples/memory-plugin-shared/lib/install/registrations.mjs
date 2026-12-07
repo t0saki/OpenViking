@@ -726,7 +726,7 @@ export function ownsHook(value) {
 // Events an earlier release installed and the templates no longer name. An
 // install rewrites only the template's events, so these are pruned separately.
 const RETIRED_HOOK_EVENTS = {
-  cursor: ["postToolUse", "beforeShellExecution"],
+  cursor: ["beforeShellExecution"],
 };
 
 /** `existing` hooks file with our entries replaced by `rendered`; foreign entries kept first. */
