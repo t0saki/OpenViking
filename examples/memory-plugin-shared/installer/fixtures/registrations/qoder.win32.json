@@ -1,0 +1,279 @@
+{
+  "host": "qoder",
+  "os": "win32",
+  "inputs": {
+    "home": "C:\\Users\\Jane O'Doe 张三",
+    "ovHome": "C:\\Users\\Jane O'Doe 张三\\.openviking",
+    "nodeBin": "C:\\Program Files\\nodejs\\node.exe",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "~/.openviking/agent-integrations/qoder/marketplace/openviking-memory/hooks/hooks.json": {
+      "hooks": {
+        "SessionStart": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/hook.mjs",
+                  "session-start",
+                  "qoder"
+                ],
+                "timeout": 120
+              }
+            ]
+          }
+        ],
+        "UserPromptSubmit": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/hook.mjs",
+                  "user-prompt-submit",
+                  "qoder"
+                ],
+                "timeout": 60
+              }
+            ]
+          }
+        ],
+        "PreToolUse": [
+          {
+            "matcher": "Read|Write|Edit|Glob|Grep|Bash|PowerShell",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/uri-guard.mjs",
+                  "qoder"
+                ],
+                "timeout": 5
+              }
+            ]
+          },
+          {
+            "matcher": "mcp_call|mcp__openviking__session_history",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/hook.mjs",
+                  "pre-tool-use",
+                  "qoder"
+                ],
+                "timeout": 5
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/hook.mjs",
+                  "stop",
+                  "qoder"
+                ],
+                "timeout": 45
+              }
+            ]
+          }
+        ],
+        "PreCompact": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/hook.mjs",
+                  "pre-compact",
+                  "qoder"
+                ],
+                "timeout": 30
+              }
+            ]
+          }
+        ],
+        "SessionEnd": [
+          {
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node",
+                "args": [
+                  "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/hook.mjs",
+                  "session-end",
+                  "qoder"
+                ],
+                "timeout": 30
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "~/.openviking/agent-integrations/qoder/marketplace/openviking-memory/.mcp.json": {
+      "mcpServers": {
+        "openviking": {
+          "command": "node",
+          "args": [
+            "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/servers/mcp-proxy.mjs"
+          ],
+          "env": {
+            "OPENVIKING_HOOK_SOURCE": "qoder"
+          }
+        }
+      }
+    },
+    "~/.openviking/agent-integrations/qoder/marketplace/.qoder-plugin/marketplace.json": {
+      "name": "openviking",
+      "description": "OpenViking plugins for Qoder CLI (managed by the OpenViking installer).",
+      "owner": {
+        "name": "OpenViking"
+      },
+      "plugins": [
+        {
+          "name": "openviking-memory",
+          "description": "Persistent context for Qoder CLI, powered by OpenViking.",
+          "version": "GOLDEN",
+          "source": "./openviking-memory",
+          "category": "productivity"
+        }
+      ]
+    }
+  },
+  "registrations": [
+    {
+      "host": "qoder",
+      "client": "qoder",
+      "role": "hook",
+      "event": "SessionStart",
+      "form": "exec",
+      "command": "node",
+      "args": [
+        "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/hook.mjs",
+        "session-start",
+        "qoder"
+      ],
+      "timeoutMs": 120000,
+      "rootVar": "QODER_PLUGIN_ROOT"
+    },
+    {
+      "host": "qoder",
+      "client": "qoder",
+      "role": "hook",
+      "event": "UserPromptSubmit",
+      "form": "exec",
+      "command": "node",
+      "args": [
+        "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/hook.mjs",
+        "user-prompt-submit",
+        "qoder"
+      ],
+      "timeoutMs": 60000,
+      "rootVar": "QODER_PLUGIN_ROOT"
+    },
+    {
+      "host": "qoder",
+      "client": "qoder",
+      "role": "hook",
+      "event": "PreToolUse",
+      "matcher": "Read|Write|Edit|Glob|Grep|Bash|PowerShell",
+      "form": "exec",
+      "command": "node",
+      "args": [
+        "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/uri-guard.mjs",
+        "qoder"
+      ],
+      "timeoutMs": 5000,
+      "rootVar": "QODER_PLUGIN_ROOT"
+    },
+    {
+      "host": "qoder",
+      "client": "qoder",
+      "role": "hook",
+      "event": "PreToolUse",
+      "matcher": "mcp_call|mcp__openviking__session_history",
+      "form": "exec",
+      "command": "node",
+      "args": [
+        "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/hook.mjs",
+        "pre-tool-use",
+        "qoder"
+      ],
+      "timeoutMs": 5000,
+      "rootVar": "QODER_PLUGIN_ROOT"
+    },
+    {
+      "host": "qoder",
+      "client": "qoder",
+      "role": "hook",
+      "event": "Stop",
+      "form": "exec",
+      "command": "node",
+      "args": [
+        "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/hook.mjs",
+        "stop",
+        "qoder"
+      ],
+      "timeoutMs": 45000,
+      "rootVar": "QODER_PLUGIN_ROOT"
+    },
+    {
+      "host": "qoder",
+      "client": "qoder",
+      "role": "hook",
+      "event": "PreCompact",
+      "form": "exec",
+      "command": "node",
+      "args": [
+        "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/hook.mjs",
+        "pre-compact",
+        "qoder"
+      ],
+      "timeoutMs": 30000,
+      "rootVar": "QODER_PLUGIN_ROOT"
+    },
+    {
+      "host": "qoder",
+      "client": "qoder",
+      "role": "hook",
+      "event": "SessionEnd",
+      "form": "exec",
+      "command": "node",
+      "args": [
+        "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/scripts/hook.mjs",
+        "session-end",
+        "qoder"
+      ],
+      "timeoutMs": 30000,
+      "rootVar": "QODER_PLUGIN_ROOT"
+    },
+    {
+      "host": "qoder",
+      "client": "qoder",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "node",
+      "args": [
+        "${QODER_PLUGIN_ROOT}/agent-integrations/qoder/servers/mcp-proxy.mjs"
+      ],
+      "env": {
+        "OPENVIKING_HOOK_SOURCE": "qoder"
+      },
+      "rootVar": "QODER_PLUGIN_ROOT"
+    }
+  ]
+}

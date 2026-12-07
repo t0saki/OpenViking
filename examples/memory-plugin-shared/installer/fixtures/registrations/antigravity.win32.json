@@ -1,0 +1,125 @@
+{
+  "host": "antigravity",
+  "os": "win32",
+  "inputs": {
+    "home": "C:\\Users\\Jane O'Doe 张三",
+    "ovHome": "C:\\Users\\Jane O'Doe 张三\\.openviking",
+    "nodeBin": "C:\\Program Files\\nodejs\\node.exe",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "~/.gemini/config/plugins/openviking-memory/hooks.json": {
+      "openviking-memory": {
+        "SessionStart": [
+          {
+            "type": "command",
+            "command": "node ./scripts/hook.mjs session-start antigravity",
+            "timeout": 30
+          }
+        ],
+        "PreInvocation": [
+          {
+            "type": "command",
+            "command": "node ./scripts/hook.mjs pre-invocation antigravity",
+            "timeout": 20
+          }
+        ],
+        "PreToolUse": [
+          {
+            "matcher": "*",
+            "hooks": [
+              {
+                "type": "command",
+                "command": "node ./scripts/uri-guard.mjs antigravity",
+                "timeout": 5
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "type": "command",
+            "command": "node ./scripts/hook.mjs stop antigravity",
+            "timeout": 30
+          }
+        ]
+      }
+    },
+    "~/.gemini/config/plugins/openviking-memory/mcp_config.json": {
+      "mcpServers": {
+        "openviking": {
+          "command": "C:/Program Files/nodejs/node.exe",
+          "args": [
+            "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/antigravity/servers/mcp-proxy.mjs"
+          ],
+          "env": {
+            "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+            "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+            "OPENVIKING_HOOK_SOURCE": "antigravity"
+          }
+        }
+      }
+    },
+    "~/.gemini/config/plugins/openviking-memory/scripts/hook.mjs": "// Written by the OpenViking installer. Antigravity runs hooks through cmd.exe with this\n// plugin directory as cwd and no env field, so this file sets what the POSIX command\n// passes as an env prefix and hands over to the installed runtime.\nimport { pathToFileURL } from \"node:url\";\nprocess.env.OPENVIKING_INTEGRATION_ID = \"openviking-memory\";\nprocess.env.OPENVIKING_INTEGRATION_VERSION = \"GOLDEN\";\nprocess.env.OPENVIKING_HOOK_SOURCE = \"antigravity\";\nawait import(pathToFileURL(\"C:\\\\Users\\\\Jane O'Doe 张三\\\\.openviking\\\\agent-integrations\\\\antigravity\\\\scripts\\\\hook.mjs\").href);\n",
+    "~/.gemini/config/plugins/openviking-memory/scripts/uri-guard.mjs": "// Written by the OpenViking installer. Antigravity runs hooks through cmd.exe with this\n// plugin directory as cwd and no env field, so this file sets what the POSIX command\n// passes as an env prefix and hands over to the installed runtime.\nimport { pathToFileURL } from \"node:url\";\nprocess.env.OPENVIKING_INTEGRATION_ID = \"openviking-memory\";\nprocess.env.OPENVIKING_INTEGRATION_VERSION = \"GOLDEN\";\nprocess.env.OPENVIKING_HOOK_SOURCE = \"antigravity\";\nawait import(pathToFileURL(\"C:\\\\Users\\\\Jane O'Doe 张三\\\\.openviking\\\\agent-integrations\\\\antigravity\\\\scripts\\\\uri-guard.mjs\").href);\n"
+  },
+  "registrations": [
+    {
+      "host": "antigravity",
+      "client": "antigravity",
+      "role": "hook",
+      "event": "SessionStart",
+      "form": "cmd",
+      "command": "node ./scripts/hook.mjs session-start antigravity",
+      "cwd": "C:\\Users\\Jane O'Doe 张三\\.gemini\\config\\plugins\\openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "antigravity",
+      "client": "antigravity",
+      "role": "hook",
+      "event": "PreInvocation",
+      "form": "cmd",
+      "command": "node ./scripts/hook.mjs pre-invocation antigravity",
+      "cwd": "C:\\Users\\Jane O'Doe 张三\\.gemini\\config\\plugins\\openviking-memory",
+      "timeoutMs": 20000
+    },
+    {
+      "host": "antigravity",
+      "client": "antigravity",
+      "role": "hook",
+      "event": "PreToolUse",
+      "matcher": "*",
+      "form": "cmd",
+      "command": "node ./scripts/uri-guard.mjs antigravity",
+      "cwd": "C:\\Users\\Jane O'Doe 张三\\.gemini\\config\\plugins\\openviking-memory",
+      "timeoutMs": 5000
+    },
+    {
+      "host": "antigravity",
+      "client": "antigravity",
+      "role": "hook",
+      "event": "Stop",
+      "form": "cmd",
+      "command": "node ./scripts/hook.mjs stop antigravity",
+      "cwd": "C:\\Users\\Jane O'Doe 张三\\.gemini\\config\\plugins\\openviking-memory",
+      "timeoutMs": 30000
+    },
+    {
+      "host": "antigravity",
+      "client": "antigravity",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/antigravity/servers/mcp-proxy.mjs"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "antigravity"
+      }
+    }
+  ]
+}

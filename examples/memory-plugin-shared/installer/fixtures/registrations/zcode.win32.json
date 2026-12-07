@@ -1,0 +1,256 @@
+{
+  "host": "zcode",
+  "os": "win32",
+  "inputs": {
+    "home": "C:\\Users\\Jane O'Doe 张三",
+    "ovHome": "C:\\Users\\Jane O'Doe 张三\\.openviking",
+    "nodeBin": "C:\\Program Files\\nodejs\\node.exe",
+    "version": "GOLDEN"
+  },
+  "files": {
+    "~/.zcode/hooks.json": {
+      "version": 1,
+      "hooks": {
+        "SessionStart": [
+          {
+            "hooks": [
+              {
+                "type": "process",
+                "command": "C:/Program Files/nodejs/node.exe",
+                "args": [
+                  "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs",
+                  "session-start",
+                  "zcode"
+                ],
+                "timeoutMs": 30000
+              }
+            ]
+          }
+        ],
+        "UserPromptSubmit": [
+          {
+            "hooks": [
+              {
+                "type": "process",
+                "command": "C:/Program Files/nodejs/node.exe",
+                "args": [
+                  "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs",
+                  "user-prompt-submit",
+                  "zcode"
+                ],
+                "timeoutMs": 20000
+              }
+            ]
+          }
+        ],
+        "PreToolUse": [
+          {
+            "matcher": "Read|Glob|Grep",
+            "hooks": [
+              {
+                "type": "process",
+                "command": "C:/Program Files/nodejs/node.exe",
+                "args": [
+                  "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/scripts/uri-guard.mjs",
+                  "zcode"
+                ],
+                "timeoutMs": 5000
+              }
+            ]
+          }
+        ],
+        "Stop": [
+          {
+            "hooks": [
+              {
+                "type": "process",
+                "command": "C:/Program Files/nodejs/node.exe",
+                "args": [
+                  "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs",
+                  "stop",
+                  "zcode"
+                ],
+                "timeoutMs": 30000
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "~/.zcode/mcp.json": {
+      "mcpServers": {
+        "openviking": {
+          "command": "C:/Program Files/nodejs/node.exe",
+          "args": [
+            "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/servers/mcp-proxy.mjs"
+          ],
+          "env": {
+            "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+            "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+            "OPENVIKING_HOOK_SOURCE": "zcode"
+          }
+        }
+      }
+    },
+    "~/.zcode/cli/config.json": {
+      "hooks": {
+        "enabled": true,
+        "events": {
+          "SessionStart": [
+            {
+              "hooks": [
+                {
+                  "type": "process",
+                  "command": "C:/Program Files/nodejs/node.exe",
+                  "args": [
+                    "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs",
+                    "session-start",
+                    "zcode"
+                  ],
+                  "timeoutMs": 30000
+                }
+              ]
+            }
+          ],
+          "UserPromptSubmit": [
+            {
+              "hooks": [
+                {
+                  "type": "process",
+                  "command": "C:/Program Files/nodejs/node.exe",
+                  "args": [
+                    "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs",
+                    "user-prompt-submit",
+                    "zcode"
+                  ],
+                  "timeoutMs": 20000
+                }
+              ]
+            }
+          ],
+          "PreToolUse": [
+            {
+              "matcher": "Read|Glob|Grep",
+              "hooks": [
+                {
+                  "type": "process",
+                  "command": "C:/Program Files/nodejs/node.exe",
+                  "args": [
+                    "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/scripts/uri-guard.mjs",
+                    "zcode"
+                  ],
+                  "timeoutMs": 5000
+                }
+              ]
+            }
+          ],
+          "Stop": [
+            {
+              "hooks": [
+                {
+                  "type": "process",
+                  "command": "C:/Program Files/nodejs/node.exe",
+                  "args": [
+                    "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs",
+                    "stop",
+                    "zcode"
+                  ],
+                  "timeoutMs": 30000
+                }
+              ]
+            }
+          ]
+        }
+      },
+      "mcp": {
+        "servers": {
+          "openviking": {
+            "command": "C:/Program Files/nodejs/node.exe",
+            "args": [
+              "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/servers/mcp-proxy.mjs"
+            ],
+            "env": {
+              "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+              "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+              "OPENVIKING_HOOK_SOURCE": "zcode"
+            }
+          }
+        }
+      }
+    }
+  },
+  "registrations": [
+    {
+      "host": "zcode",
+      "client": "zcode",
+      "role": "hook",
+      "event": "SessionStart",
+      "form": "process",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs",
+        "session-start",
+        "zcode"
+      ],
+      "timeoutMs": 30000
+    },
+    {
+      "host": "zcode",
+      "client": "zcode",
+      "role": "hook",
+      "event": "UserPromptSubmit",
+      "form": "process",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs",
+        "user-prompt-submit",
+        "zcode"
+      ],
+      "timeoutMs": 20000
+    },
+    {
+      "host": "zcode",
+      "client": "zcode",
+      "role": "hook",
+      "event": "PreToolUse",
+      "matcher": "Read|Glob|Grep",
+      "form": "process",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/scripts/uri-guard.mjs",
+        "zcode"
+      ],
+      "timeoutMs": 5000
+    },
+    {
+      "host": "zcode",
+      "client": "zcode",
+      "role": "hook",
+      "event": "Stop",
+      "form": "process",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/scripts/hook.mjs",
+        "stop",
+        "zcode"
+      ],
+      "timeoutMs": 30000
+    },
+    {
+      "host": "zcode",
+      "client": "zcode",
+      "role": "mcp",
+      "event": "",
+      "form": "exec",
+      "command": "C:/Program Files/nodejs/node.exe",
+      "args": [
+        "C:/Users/Jane O'Doe 张三/.openviking/agent-integrations/zcode/servers/mcp-proxy.mjs"
+      ],
+      "env": {
+        "OPENVIKING_INTEGRATION_ID": "openviking-memory",
+        "OPENVIKING_INTEGRATION_VERSION": "GOLDEN",
+        "OPENVIKING_HOOK_SOURCE": "zcode"
+      }
+    }
+  ]
+}

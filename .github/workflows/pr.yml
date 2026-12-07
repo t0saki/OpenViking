@@ -70,6 +70,11 @@ jobs:
           git diff --exit-code
 
       - name: Run memory plugin tests
+        env:
+          # The Windows replay runs the POSIX registrations here too. With the
+          # install tests, it checks the POSIX hook output (only the win32
+          # registration goldens are kept).
+          OPENVIKING_REPLAY_ANY_OS: '1'
         run: |
           # A pattern no plugin matches yet contributes nothing rather than
           # reaching node as a literal.
@@ -82,6 +87,10 @@ jobs:
             examples/*-plugin/*.test.mjs \
             examples/*/hosts/*/*.test.mjs \
             examples/memory-plugin-shared/*.test.mjs \
+            examples/memory-plugin-shared/lib/install/*.test.mjs \
+            examples/memory-plugin-shared/installer/*.test.mjs \
+            examples/memory-plugin-shared/installer/hosts/*.test.mjs \
+            examples/memory-plugin-shared/installer/steps/*.test.mjs \
             agent-plugins/*.test.mjs \
             | grep -vFxf <(printf '%s\n' $INSTALLER_TESTS))
           node --test $files
