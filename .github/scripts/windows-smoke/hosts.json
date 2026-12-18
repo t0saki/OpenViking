@@ -1,0 +1,12 @@
+{
+  "hosts": [
+    { "id": "claude-code", "git": ["hidden", "present"], "powershell": ["5.1", "7"] },
+    { "id": "codex", "git": ["hidden", "present"], "powershell": ["5.1", "7"] },
+    { "id": "opencode", "git": ["hidden", "present"], "powershell": ["5.1", "7"] },
+    { "id": "pi", "git": ["hidden", "present"], "powershell": ["5.1", "7"] },
+    { "id": "codebuddy", "git": ["hidden", "present"], "powershell": ["5.1", "7"] },
+    { "id": "copilot", "git": ["hidden", "present"], "powershell": ["5.1", "7"] },
+    { "id": "kimicode", "git": ["present"], "powershell": ["5.1", "7"] },
+    { "id": "mcode", "git": ["hidden", "present"], "powershell": ["5.1", "7"] }
+  ]
+}
