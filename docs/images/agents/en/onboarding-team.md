@@ -367,7 +367,7 @@ node -e 'const fs = require("fs"); const log = fs.openSync(process.argv[2], "a")
 On Windows, run this in PowerShell instead; the log is `$env:TEMP\ov-onboarding-import.log` (UTF-8):
 
 ```powershell
-node -e 'delete process.env.PSModulePath; const log = require(`fs`).openSync(process.argv[1], `a`); require(`child_process`).spawn(`powershell`, [`-NoProfile`, `-ExecutionPolicy`, `Bypass`, `-Command`, `Get-Content -Raw -Encoding UTF8 $env:TEMP/ov-onboarding-import.ps1 | Invoke-Expression`], { detached: true, windowsHide: true, stdio: [`ignore`, log, log] }).unref()' "$env:TEMP\ov-onboarding-import.log"
+Start-Process cmd -WindowStyle Hidden -ArgumentList '/c powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw -Encoding UTF8 $env:TEMP/ov-onboarding-import.ps1 | Invoke-Expression" >> "%TEMP%\ov-onboarding-import.log" 2>&1'
 ```
 
 After about 15 seconds, look at the log once: if the first command has reached the server (no error such as `could not reach the server`, `timed out` or `Cannot find module`), go on to 3c without waiting for it to finish; if there is an error, handle it per Troubleshooting and start it again.

@@ -1,7 +1,7 @@
 // Runs every powershell block of the onboarding runbooks in Windows PowerShell 5.1
 // and PowerShell 7, each block in a fresh process. The blocks are extracted from
 // the md files; only the placeholders are replaced.
-import { spawn } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -101,12 +101,24 @@ function blocks(lang, file) {
     return code;
   });
 }
+/** The bash blocks documented as identical in PowerShell: no powershell block follows them. */
+function sameBlocks(lang, file) {
+  const text = fs.readFileSync(path.join(DOCS, lang, file), "utf8").replace(/\r\n/g, "\n");
+  return [...text.matchAll(/^( *)```(?:bash|sh)\n([\s\S]*?)^ *```\n(?!\n[^\n]+\n\n *```powershell)/gm)].map(([, , body]) => {
+    let code = body.split("\n").map((l) => l.trim()).join("\n").trim();
+    // Unquoted in the team runbook: the agent quotes a path with spaces, in bash as in PowerShell.
+    code = code.replace(/add-resource <(文档路径|document path)>/, `add-resource "${DOC}"`);
+    for (const [from, to] of [...SUBST, ["<目录>", "x"], ["<folder>", "x"], ["<directory>", "x"], ["<记忆的 URI>", "viking://user/alice/memories/x.md"], ["<memory URI>", "viking://user/alice/memories/x.md"], ["<项目名或他的工作>", "示例"], ["<project name or their work>", "demo"]]) code = code.replaceAll(from, to);
+    if (/<[^<>\n]+>/.test(code)) check(false, `${lang}/${file}: placeholder left in: ${code}`);
+    return code;
+  });
+}
 function kindOf(code) {
   if (code.includes("openviking.ai/install.ps1")) return "install";
   if (code.includes("Invoke-WebRequest")) return "download";
   if (code.includes("Get-ChildItem")) return "search";
   if (code.includes("ov-onboarding-import done")) return "job";
-  if (code.startsWith("node -e")) return "starter";
+  if (code.startsWith("Start-Process")) return "starter";
   if (code.includes("--input")) return "memory-import";
   if (code.startsWith("node ")) return "session-import";
   if (code.startsWith("ov write")) return "write";
@@ -152,7 +164,7 @@ async function runBlock(shell, kind, code, team) {
     const atExit = log();
     check(r.code === 0 && !r.all.trim(), "starter exits 0 without output");
     check(r.ms < 10_000 && !atExit.includes("import done"), `starting shell had exited (${r.ms} ms) before the job finished`);
-    for (let i = 0; i < 120 && !log().includes("ov-onboarding-import done"); i++) await sleep(1000);
+    for (let i = 0; i < 60 && !log().includes("ov-onboarding-import done"); i++) await sleep(1000);
     const text = log();
     console.log(text.trimEnd().split(/\r?\n/).map((l) => `  log| ${l}`).join("\n"));
     const labels = [...job.matchAll(/"\[exit \$LASTEXITCODE\] (.+?)"/g)].map((m) => m[1]);
@@ -177,11 +189,27 @@ for (const s of SHELLS) await run(s, '"$($PSVersionTable.PSVersion) $($PSVersion
 await run("powershell", "ov language en; ov --version");
 console.log("::endgroup::");
 
+// The runner's console is UTF-8; a Chinese Windows starts with code page 936.
+spawnSync("cmd", ["/c", "chcp 936"], { stdio: "inherit" });
+await run("powershell", '"OutputEncoding=" + [Console]::OutputEncoding.WebName');
+
 const shape = {};
 for (const file of Object.keys(FILES)) for (const lang of ["zh", "en"]) {
   const list = blocks(lang, file);
   const kinds = list.map(kindOf).join(",");
   console.log(`\n### ${lang}/${file}: ${kinds}`);
+  for (const code of sameBlocks(lang, file)) for (const shell of SHELLS) {
+    const label = `${shell} ${lang}/${file} no-twin bash block: ${code.split("\n")[0].slice(0, 40)}`;
+    const before = failures;
+    console.log(`::group::${label}`);
+    console.log(code.replace(/^/gm, "  > "));
+    fs.writeFileSync(tmp("ov-sessions.jsonl"), JSON.stringify({ id: "s1", cwd: process.cwd(), messages: [{ role: "user", text: "示例", created_at: at(0) }] }) + "\n");
+    const r = await run(shell, code);
+    if (code.startsWith("node ")) check(r.code === 0 && r.stdout.includes('"sessions": 1') && !BAD.test(r.all), "dry run listed the session of $PWD");
+    else check((r.all.match(/Connection Error/g) || []).length === code.split("\n").length && !BAD.test(r.all), "every command reached the connection step");
+    console.log("::endgroup::");
+    summary.push(`${failures === before ? "ok  " : "FAIL"} ${label}`);
+  }
   check(list.length === FILES[file], `${FILES[file]} powershell blocks`);
   check((shape[file] ??= kinds) === kinds, "zh and en have the same blocks in the same order");
   for (const shell of SHELLS) for (const code of list) {
@@ -214,13 +242,6 @@ for (const s of SHELLS) {
   await run(s, "npm.cmd --version", "Restricted");
   console.log(`-- ${s}: Restricted, zh-CN UI culture, ov --version`);
   await run(s, "[Console]::OutputEncoding = [Text.Encoding]::UTF8; [Threading.Thread]::CurrentThread.CurrentUICulture = 'zh-CN'; ov --version", "Restricted");
-  console.log(`-- ${s}: starter without "delete process.env.PSModulePath"`);
-  const [job, start] = ["job", "starter"].map((k) => blocks("zh", "onboarding.md").find((c) => kindOf(c) === k));
-  fs.writeFileSync(tmp("ov-onboarding-import.ps1"), job);
-  rm("ov-onboarding-import.log"); putMemory();
-  await run(s, start.replace("delete process.env.PSModulePath; ", ""));
-  await sleep(15_000);
-  console.log(fs.readFileSync(tmp("ov-onboarding-import.log"), "utf8").replace(/^/gm, "  log| "));
 }
 
 console.log(`\n### summary\n${summary.join("\n")}\nfailures: ${failures}`);

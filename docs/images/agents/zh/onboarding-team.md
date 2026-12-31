@@ -367,7 +367,7 @@ node -e 'const fs = require("fs"); const log = fs.openSync(process.argv[2], "a")
 Windows 上改为在 PowerShell 中运行，日志在 `$env:TEMP\ov-onboarding-import.log`（UTF-8）：
 
 ```powershell
-node -e 'delete process.env.PSModulePath; const log = require(`fs`).openSync(process.argv[1], `a`); require(`child_process`).spawn(`powershell`, [`-NoProfile`, `-ExecutionPolicy`, `Bypass`, `-Command`, `Get-Content -Raw -Encoding UTF8 $env:TEMP/ov-onboarding-import.ps1 | Invoke-Expression`], { detached: true, windowsHide: true, stdio: [`ignore`, log, log] }).unref()' "$env:TEMP\ov-onboarding-import.log"
+Start-Process cmd -WindowStyle Hidden -ArgumentList '/c powershell -NoProfile -ExecutionPolicy Bypass -Command "Get-Content -Raw -Encoding UTF8 $env:TEMP/ov-onboarding-import.ps1 | Invoke-Expression" >> "%TEMP%\ov-onboarding-import.log" 2>&1'
 ```
 
 过 15 秒左右看一眼日志：第一条命令已经连上服务（没有 `could not reach the server`、`timed out`、`Cannot find module` 这类报错），就进入 3c，不用等它完成；有报错时按故障排查处理，再重新启动。
