@@ -104,7 +104,7 @@ function blocks(lang, file) {
 /** The bash blocks documented as identical in PowerShell: no powershell block follows them. */
 function sameBlocks(lang, file) {
   const text = fs.readFileSync(path.join(DOCS, lang, file), "utf8").replace(/\r\n/g, "\n");
-  return [...text.matchAll(/^( *)```(?:bash|sh)\n([\s\S]*?)^ *```\n(?!\n[^\n]+\n\n *```powershell)/gm)].map(([, , body]) => {
+  return [...text.matchAll(/^( *)```(?:bash|sh)\n([\s\S]*?)^ *```\n(\n[^\n]+\n\n *```powershell)?/gm)].filter((m) => !m[3]).map(([, , body]) => {
     let code = body.split("\n").map((l) => l.trim()).join("\n").trim();
     // Unquoted in the team runbook: the agent quotes a path with spaces, in bash as in PowerShell.
     code = code.replace(/add-resource <(文档路径|document path)>/, `add-resource "${DOC}"`);
@@ -206,7 +206,14 @@ for (const file of Object.keys(FILES)) for (const lang of ["zh", "en"]) {
     fs.writeFileSync(tmp("ov-sessions.jsonl"), JSON.stringify({ id: "s1", cwd: process.cwd(), messages: [{ role: "user", text: "示例", created_at: at(0) }] }) + "\n");
     const r = await run(shell, code);
     if (code.startsWith("node ")) check(r.code === 0 && r.stdout.includes('"sessions": 1') && !BAD.test(r.all), "dry run listed the session of $PWD");
-    else check((r.all.match(/Connection Error/g) || []).length === code.split("\n").length && !BAD.test(r.all), "every command reached the connection step");
+    else {
+      const n = code.split("\n").length;
+      check((r.all.match(/Connection Error/g) || []).length === n && !BAD.test(r.all), "every command reached the connection step");
+      console.log("  -- the same with ov.cmd under the Restricted policy (troubleshooting row)");
+      const c = await run(shell, code.replace(/^ov /gm, "ov.cmd "), "Restricted");
+      check((c.all.match(/Connection Error/g) || []).length === n && !BAD.test(c.all), "ov.cmd: every command reached the connection step");
+      if (code.includes(DOC)) check(c.all.includes(`add-resource ${DOC} `), "ov.cmd: the document path arrived intact");
+    }
     console.log("::endgroup::");
     summary.push(`${failures === before ? "ok  " : "FAIL"} ${label}`);
   }
