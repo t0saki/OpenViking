@@ -1,0 +1,19 @@
+name: dev pwsh docs check
+on:
+  push:
+    branches: [dev/pwsh-docs-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm i -g @openviking/cli
+        shell: pwsh
+      - run: node .github/scripts/pwsh-docs-check.mjs
+        shell: bash
