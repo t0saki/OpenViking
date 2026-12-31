@@ -26,6 +26,8 @@ function check(ok, label) {
 
 /** Resolves on `close`, i.e. when the shell exited AND nothing holds its output pipes. */
 function run(shell, command, policy = "RemoteSigned", extra = {}) {
+  // The runner's console is UTF-8 and the blocks change it; a Chinese Windows starts with code page 936.
+  spawnSync("cmd", ["/c", "chcp 936 >nul"], { stdio: "inherit" });
   return new Promise((resolve) => {
     const started = Date.now();
     const args = ["-NoProfile", ...(policy ? ["-ExecutionPolicy", policy] : []), "-Command", command];
@@ -189,8 +191,6 @@ for (const s of SHELLS) await run(s, '"$($PSVersionTable.PSVersion) $($PSVersion
 await run("powershell", "ov language en; ov --version");
 console.log("::endgroup::");
 
-// The runner's console is UTF-8; a Chinese Windows starts with code page 936.
-spawnSync("cmd", ["/c", "chcp 936"], { stdio: "inherit" });
 await run("powershell", '"OutputEncoding=" + [Console]::OutputEncoding.WebName');
 
 const shape = {};
